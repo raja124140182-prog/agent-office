@@ -149,6 +149,176 @@ async function main() {
     assert.equal(store.get().tasks.length, beforeTasks);
     assert.ok((p.feedback || []).length === 1);
   });
+
+  await test('dependsOn: B waits for A, then unblocks when A done', async () => {
+    const { store } = makeStore();
+    const llm = new LLMClient(store);
+    llm.chat = async (messages) => {
+      const sys = String(messages?.[0]?.content || '');
+      if (sys.includes('rencana proyek')) {
+        return JSON.stringify({
+          summary: 'Proyek dua tahap',
+          questions: [], assumptions: [],
+          divisions: [
+            { dept: 'engineering', goal: 'A', tasks: [{ title: 'Task A', description: 'Kerjakan A', dependsOn: [], doneCriteria: 'A selesai' }] },
+            { dept: 'qa', goal: 'B', tasks: [{ title: 'Task B', description: 'Uji setelah A', dependsOn: ['Task A'], doneCriteria: 'B selesai' }] }
+          ],
+          order: ['A','B'], risks: [], askConfirmation: true, agreement: 'ok'
+        });
+      }
+      return '{"department":"engineering"}';
+    };
+    const tools = new Toolbox(store);
+    const engine = new AgentEngine({ store, llm, tools });
+    const res = await engine.createTask({ title: 'Proyek depends', description: 'proyek uji dependensi', mode: 'project' });
+    const confirmed = await engine.confirmProject(res.id, { confirm: true });
+    const st = store.get();
+    const a = st.tasks.find((t) => t.title === 'Task A');
+    const b = st.tasks.find((t) => t.title === 'Task B');
+    assert.ok(a && b);
+    assert.equal(a.status, 'queued');
+    assert.equal(b.status, 'blocked');
+    assert.ok((b.dependsOnTaskIds || []).includes(a.id));
+    assert.match(String(b.blockedReason || ''), /Menunggu tugas selesai/);
+
+    // B must not run while A not done
+    let ranB = false;
+    const orig = engine.processTask.bind(engine);
+    engine.processTask = async (id) => { if (id === b.id) ranB = true; return orig(id); };
+    engine.refreshBlockedTasks();
+    assert.equal(ranB, false);
+    assert.equal(store.get().tasks.find((t)=>t.id===b.id).status, 'blocked');
+
+    // Complete A, then B becomes queued
+    store.update((s) => { const t=s.tasks.find((x)=>x.id===a.id); t.status='done'; t.completedAt=Date.now(); t.result='ok'; });
+    // prevent actual LLM run of B; just confirm unblock
+    engine.processTask = async () => {};
+    engine.refreshBlockedTasks();
+    const b2 = store.get().tasks.find((t)=>t.id===b.id);
+    assert.equal(b2.status, 'queued');
+  });
+
+  await test('failed dependency marks dependent as failed and reported', async () => {
+    const { store } = makeStore();
+    const llm = new LLMClient(store);
+    llm.chat = async (messages) => {
+      const sys = String(messages?.[0]?.content || '');
+      if (sys.includes('rencana proyek')) {
+        return JSON.stringify({
+          summary: 'Proyek gagal', questions: [], assumptions: [],
+          divisions: [
+            { dept: 'engineering', goal: 'A', tasks: [{ title: 'Task A', description: 'A', dependsOn: [], doneCriteria: 'ok' }] },
+            { dept: 'qa', goal: 'B', tasks: [{ title: 'Task B', description: 'B', dependsOn: ['Task A'], doneCriteria: 'ok' }] }
+          ],
+          order: [], risks: [], askConfirmation: true, agreement: 'ok'
+        });
+      }
+      return '{"department":"engineering"}';
+    };
+    const tools = new Toolbox(store);
+    const engine = new AgentEngine({ store, llm, tools });
+    const res = await engine.createTask({ title: 'Proyek dep fail', description: 'uji dep gagal', mode: 'project' });
+    await engine.confirmProject(res.id, { confirm: true });
+    const a = store.get().tasks.find((t)=>t.title==='Task A');
+    store.update((s)=>{ const t=s.tasks.find((x)=>x.id===a.id); t.status='failed'; t.result='boom'; t.completedAt=Date.now(); });
+    engine.processTask = async () => {};
+    engine.refreshBlockedTasks();
+    const b = store.get().tasks.find((t)=>t.title==='Task B');
+    assert.equal(b.status, 'failed');
+    assert.match(String(b.result||''), /pendahulu gagal/);
+  });
+
+  await test('delegation subtask is recorded in project and summary waits for it', async () => {
+    const { store } = makeStore();
+    const llm = new LLMClient(store);
+    let phase = 0;
+    llm.chat = async (messages) => {
+      const sys = String(messages?.[0]?.content || '');
+      if (sys.includes('rencana proyek')) {
+        return JSON.stringify({
+          summary: 'Proyek delegasi', questions: [], assumptions: [],
+          divisions: [{ dept: 'engineering', goal: 'Kerja', tasks: [{ title: 'Task Utama', description: 'Kerjakan', dependsOn: [], doneCriteria: 'ok' }] }],
+          order: [], risks: [], askConfirmation: true, agreement: 'ok'
+        });
+      }
+      if (sys.includes('Quality Assurance reviewer')) {
+        return JSON.stringify({ approved: true, catatan: 'ok' });
+      }
+      if (sys.includes('laporan akhir proyek')) {
+        return 'Ringkasan akhir: semua selesai termasuk subtask ok.';
+      }
+      if (sys.includes('REFLEKSI SINGKAT')) {
+        return JSON.stringify({ pelajaran: ['Catat dependensi dengan jelas.'] });
+      }
+      // main agent: first delegate, then final
+      phase++;
+      if (phase === 1) {
+        return JSON.stringify({ tool: 'delegate', args: { title: 'Subtask QA', description: 'cek detail', department: 'engineering' } });
+      }
+      if (phase === 2) {
+        return JSON.stringify({ final: 'Selesai delegasi.' });
+      }
+      return JSON.stringify({ final: 'ok' });
+    };
+    const tools = new Toolbox(store);
+    // prevent real tool side effects; delegate is handled by engine special-case
+    const engine = new AgentEngine({ store, llm, tools });
+
+    const res = await engine.createTask({ title: 'Proyek delegasi', description: 'uji delegasi proyek', mode: 'project' });
+    await engine.confirmProject(res.id, { confirm: true });
+    const main = store.get().tasks.find((t)=>t.title==='Task Utama');
+    assert.ok(main);
+
+    await engine.processTask(main.id);
+
+    const st = store.get();
+    const project = st.projects.find((p)=>p.id===res.id);
+    const subs = st.tasks.filter((t)=>t.parentId===main.id);
+    assert.equal(subs.length, 1);
+    assert.equal(subs[0].projectId, res.id);
+    assert.ok(project.taskIds.includes(subs[0].id), 'subtask recorded in project');
+
+    // main done, subtask still queued -> project not done
+    const mainAfter = st.tasks.find((t)=>t.id===main.id);
+    assert.equal(mainAfter.status, 'done');
+    const projAfter = st.projects.find((p)=>p.id===res.id);
+    assert.notEqual(projAfter.status, 'done');
+
+    // complete subtask then finalize
+    store.update((s)=>{ const t=s.tasks.find((x)=>x.id===subs[0].id); t.status='done'; t.result='subtask ok'; t.completedAt=Date.now(); });
+    engine.processTask = async () => {};
+    engine.refreshBlockedTasks();
+    await engine.summarizeProject(res.id);
+    const projDone = store.get().projects.find((p)=>p.id===res.id);
+    assert.equal(projDone.status, 'done');
+    assert.match(String(projDone.report||''), /subtask ok/);
+  });
+
+  await test('feedback after executing is rejected and status unchanged', async () => {
+    const { store } = makeStore();
+    const llm = new LLMClient(store);
+    llm.chat = async (messages) => {
+      const sys = String(messages?.[0]?.content || '');
+      if (sys.includes('rencana proyek')) {
+        return JSON.stringify({ summary:'s', questions:[], assumptions:[], divisions:[{dept:'engineering',goal:'g',tasks:[{title:'T1',description:'d',dependsOn:[],doneCriteria:'ok'}]}], order:[], risks:[], askConfirmation:true, agreement:'ok' });
+      }
+      return '{"department":"engineering"}';
+    };
+    const tools = new Toolbox(store);
+    const engine = new AgentEngine({ store, llm, tools });
+    const res = await engine.createTask({ title: 'Proyek eksekusi', description: 'uji feedback executing', mode: 'project' });
+    await engine.confirmProject(res.id, { confirm: true });
+    const before = store.get().projects.find((p)=>p.id===res.id);
+    assert.equal(before.status, 'executing');
+    await assert.rejects(
+      () => engine.confirmProject(res.id, { confirm: false, feedback: 'ubah rencana' }),
+      /Feedback\/replan ditolak/
+    );
+    const after = store.get().projects.find((p)=>p.id===res.id);
+    assert.equal(after.status, 'executing');
+    assert.deepEqual(after.feedback || [], []);
+    assert.equal((after.taskIds || []).length, (before.taskIds || []).length);
+  });
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

@@ -377,6 +377,7 @@ textarea { resize: vertical; }
 .status.in_progress { background: #d97706; color: #fff; animation: statusPulse 1.4s ease-in-out infinite; }
 .status.review { background: #7c3aed; }
 .status.done { background: #16a34a; }
+.status.blocked { background: #64748b; }
 .status.failed { background: #dc2626; }
 @keyframes statusPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.25); } }
 
