@@ -121,12 +121,17 @@
               </select>
             </label>
           </div>
+          <label>Model AI untuk tugas ini (opsional)
+            <select id="task-model">
+              <option value="">Auto (pakai model agen)</option>
+            </select>
+          </label>
           <label class="row" style="align-items:center;gap:8px;margin:8px 0;">
             <input type="checkbox" id="task-project-mode" style="width:auto" />
             <span>Mode Proyek (Nova rencanakan dulu, tunggu konfirmasi)</span>
           </label>
           <button class="btn primary" type="submit">➤ Beri Tugas</button>
-          <p class="hint">Brain akan memilih departemen &amp; agen otomatis bila di-auto.</p>
+          <p class="hint">Brain akan memilih departemen &amp; agen otomatis bila di-auto. Pilihan model per tugas tidak mengubah model bawaan agen.</p>
         </form>
 
         <div class="section-head">
@@ -139,6 +144,19 @@
           <button class="btn tiny ghost" id="clear-tasks">Bersihkan</button>
         </div>
         <div id="task-list" class="list"></div>
+
+        <div class="section-head">
+          <h3>Arsip Tugas <span class="count" id="archive-count">0</span></h3>
+          <button class="btn tiny ghost" id="archive-toggle">Lihat arsip</button>
+        </div>
+        <div id="archive-panel" hidden>
+          <div class="row" style="gap:8px;margin-bottom:8px">
+            <input id="archive-search" placeholder="Cari judul / isi tugas arsip…" />
+            <button class="btn tiny ghost" id="archive-refresh">Cari</button>
+          </div>
+          <p class="hint" style="margin:0 0 8px">Arsip bukan hapus: tugas lama/final dipindahkan otomatis (atau manual) dan tetap bisa dibuka kembali.</p>
+          <div id="archive-list" class="list"></div>
+        </div>
       </div>
 
       <!-- PROGRESS -->
@@ -357,6 +375,20 @@
         <button class="btn tiny ghost" id="result-revise">✎ Minta Revisi</button>
       </div>
       <div id="result-modal-body" class="result-rich"></div>
+    </div>
+  </div>
+
+  <div id="doc-modal" class="modal" hidden>
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="doc-modal-title">Dokumen</h3>
+        <button class="btn tiny ghost" id="doc-modal-close">✕ Tutup</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn tiny" id="doc-copy">📋 Salin</button>
+        <button class="btn tiny" id="doc-download">⬇ Unduh .md</button>
+      </div>
+      <div id="doc-modal-body" class="result-rich"></div>
     </div>
   </div>
 

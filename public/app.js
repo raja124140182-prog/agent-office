@@ -46,6 +46,7 @@
     dockFilePath: '.',
     dockSelected: null,
     currentResultId: null,
+    currentDoc: null,
     viewMode: localStorage.getItem('ao.viewMode') || '3d',
     agentSkins: (() => {
       try { return JSON.parse(localStorage.getItem('ao.agentSkins') || '{}') || {}; } catch { return {}; }
@@ -96,6 +97,7 @@
     safe('legend', renderLegend);
     safe('ticker', renderTicker);
     safe('tasks', renderTasks);
+    safe('archive', renderArchive);
     safe('projects', renderProjects);
     safe('results', renderResults);
     safe('progress', renderProgress);
@@ -199,18 +201,38 @@
     }
     list.innerHTML = projects.map((p) => {
       const status = esc(p.status || 'planning');
-      const plan = esc(String(p.planText || '')).slice(0, 1200);
-      const report = esc(String(p.report || '')).slice(0, 1200);
+      const planStr = String(p.planText || '');
+      const reportStr = String(p.report || '');
+      const planPreview = esc(planStr.slice(0, 700));
+      const reportPreview = esc(reportStr.slice(0, 700));
       const canConfirm = p.status === 'waiting_confirm';
       const taskCount = Array.isArray(p.taskIds) ? p.taskIds.length : 0;
+      const outcomeTag = p.outcome === 'partial_failed'
+        ? ' <span class="status failed">ada tugas gagal</span>'
+        : '';
       return `<div class="task" data-project-id="${esc(p.id)}">
         <div class="task-title">${esc(p.title || 'Proyek')}</div>
         <div class="task-meta">
           <span class="status ${status === 'done' ? 'done' : status === 'waiting_confirm' ? 'review' : status === 'planning' ? 'queued' : 'in_progress'}">${status}</span>
+          ${outcomeTag}
           <span>${taskCount} tugas divisi</span>
         </div>
-        ${p.planText ? `<details style="margin-top:8px"><summary style="cursor:pointer">Lihat rencana</summary><pre style="white-space:pre-wrap;font-size:11px;margin-top:8px">${plan}${String(p.planText||'').length>1200?'...':''}</pre></details>` : '<div class="task-meta" style="margin-top:8px">Nova sedang menyusun rencana...</div>'}
-        ${p.report ? `<details style="margin-top:8px"><summary style="cursor:pointer">Laporan akhir</summary><pre style="white-space:pre-wrap;font-size:11px;margin-top:8px">${report}${String(p.report||'').length>1200?'...':''}</pre></details>` : ''}
+        ${planStr ? `
+          <div class="doc-preview">
+            <details style="margin-top:8px"><summary style="cursor:pointer">Lihat rencana</summary><pre class="doc-pre">${planPreview}${planStr.length > 700 ? '…' : ''}</pre></details>
+            <div class="doc-actions">
+              <button class="btn tiny primary project-doc" data-project-id="${esc(p.id)}" data-kind="plan">📖 Buka rencana lengkap</button>
+              <button class="btn tiny ghost project-doc-copy" data-project-id="${esc(p.id)}" data-kind="plan">📋 Salin rencana</button>
+            </div>
+          </div>` : '<div class="task-meta" style="margin-top:8px">Nova sedang menyusun rencana...</div>'}
+        ${reportStr ? `
+          <div class="doc-preview">
+            <details style="margin-top:8px"><summary style="cursor:pointer">Laporan akhir</summary><pre class="doc-pre">${reportPreview}${reportStr.length > 700 ? '…' : ''}</pre></details>
+            <div class="doc-actions">
+              <button class="btn tiny primary project-doc" data-project-id="${esc(p.id)}" data-kind="report">📄 Buka laporan lengkap</button>
+              <button class="btn tiny ghost project-doc-copy" data-project-id="${esc(p.id)}" data-kind="report">📋 Salin laporan</button>
+            </div>
+          </div>` : ''}
         ${canConfirm ? `
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
             <button class="btn tiny primary project-confirm" data-id="${esc(p.id)}">Konfirmasi &amp; bagi tugas</button>
@@ -220,17 +242,36 @@
     }).join('');
   }
 
+  function openDocModal(title, text) {
+    const modal = $('#doc-modal');
+    if (!modal) return;
+    ui.currentDoc = { title, text: String(text || '') };
+    $('#doc-modal-title').textContent = title;
+    $('#doc-modal-body').textContent = String(text || '');
+    modal.hidden = false;
+  }
+
+  function closeDocModal() {
+    const m = $('#doc-modal');
+    if (m) m.hidden = true;
+    ui.currentDoc = null;
+  }
+
   function renderTasks() {
-    $('#task-count').textContent = ui.state.tasks.length;
+    const activeTasks = (ui.state.tasks || []).filter((t) => !t.archivedAt);
+    const archivedCount = (ui.state.tasks || []).filter((t) => t.archivedAt).length;
+    $('#task-count').textContent = activeTasks.length;
+    const ac = $('#archive-count');
+    if (ac) ac.textContent = archivedCount;
     const list = $('#task-list');
-    if (!ui.state.tasks.length) {
+    if (!activeTasks.length) {
       list.innerHTML = '<div class="empty">Belum ada tugas.<br>Beri tugas lewat form di atas.</div>';
       return;
     }
 
     const groups = new Map();
     for (const f of DIV_FOLDERS) groups.set(f.id, []);
-    for (const t of ui.state.tasks) {
+    for (const t of activeTasks) {
       const k = groups.has(t.department) ? t.department : (t.department || 'other');
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(t);
@@ -260,6 +301,7 @@
             <span>• ${esc(who?.name || '?')}</span>
             <span>• ${fmtTime(t.createdAt)}</span>
             ${t.parentId ? '<span>• sub-tugas</span>' : ''}
+            ${t.model ? `<span>• model: ${esc(t.model)}</span>` : ''}
           </div>
           <div class="task-detail">
             ${t.description ? `<p>${esc(t.description)}</p>` : ''}
@@ -271,6 +313,7 @@
             ${t.status === 'done' && t.result ? `<button class=\"btn tiny result-view\" data-id=\"${t.id}\">Buka hasil lengkap</button>` : ''}
             ${['failed', 'queued', 'blocked', 'escalated'].includes(t.status) ? `<button class=\"btn tiny ghost retry\" data-id=\"${t.id}\">Jalankan ulang</button>` : ''}
             ${['done', 'failed', 'escalated'].includes(t.status) ? `<button class=\"btn tiny ghost revise\" data-id=\"${t.id}\">Revisi</button>` : ''}
+            <button class="btn tiny ghost task-archive" data-id="${t.id}" title="Pindahkan ke arsip (tidak menghapus)">🗄 Arsipkan</button>
             <button class="btn tiny ghost task-delete" data-id="${t.id}">Hapus tugas</button>
           </div>
         </div>`;
@@ -288,7 +331,8 @@
     const card = $('#progress-card');
     if (!el || !card || !ui.state) return;
 
-    const aktif = ui.state.tasks.filter((t) => ['queued', 'in_progress', 'review', 'blocked'].includes(t.status));
+    const visible = (ui.state.tasks || []).filter((t) => !t.archivedAt);
+    const aktif = visible.filter((t) => ['queued', 'in_progress', 'review', 'blocked'].includes(t.status));
     const n = (status) => aktif.filter((t) => t.status === status).length;
 
     card.innerHTML = `<h3>Progres Kerja</h3>
@@ -296,8 +340,8 @@
         <span><b>${n('queued')}</b> antre</span>
         <span><b>${n('in_progress')}</b> kerja</span>
         <span><b>${n('review')}</b> QA</span>
-        <span><b>${ui.state.tasks.filter((t) => t.status === 'blocked').length}</b> blocked</span>
-        <span><b>${ui.state.tasks.filter((t) => t.status === 'done').length}</b> selesai</span>
+        <span><b>${visible.filter((t) => t.status === 'blocked').length}</b> blocked</span>
+        <span><b>${visible.filter((t) => t.status === 'done').length}</b> selesai</span>
       </div>
       <p class="hint">${ui.state.settings.workHours
         ? '🕘 Jam kerja aktif — agen duduk di meja masing-masing.'
@@ -337,6 +381,42 @@
     }).join('');
   }
 
+  /* ============================== Arsip Tugas ============================= */
+  function renderArchive() {
+    const list = $('#archive-list');
+    const count = $('#archive-count');
+    if (!list || !ui.state) return;
+    const archived = (ui.state.tasks || []).filter((t) => t.archivedAt);
+    if (count) count.textContent = archived.length;
+    const q = String($('#archive-search')?.value || '').trim().toLowerCase();
+    const items = q
+      ? archived.filter((t) => `${t.title || ''}\n${t.description || ''}\n${t.result || ''}`.toLowerCase().includes(q))
+      : archived;
+    if (!items.length) {
+      list.innerHTML = `<div class="empty">${archived.length ? 'Tidak ada tugas arsip yang cocok dengan pencarian.' : 'Arsip kosong. Tugas final/lama akan dipindahkan otomatis ke sini (tidak dihapus).'}</div>`;
+      return;
+    }
+    list.innerHTML = items.map((t) => {
+      const when = t.archivedAt ? new Date(t.archivedAt).toLocaleString('id-ID') : '-';
+      const why = t.archivedReason === 'auto_final' ? 'otomatis (final)'
+        : t.archivedReason === 'auto_age' ? 'otomatis (umur > 1 bulan)' : 'manual';
+      return `<div class="task archived" data-id="${t.id}">
+        <div class="task-title">${esc(t.title)}</div>
+        <div class="task-meta">
+          <span class="status ${t.status}">${esc(String(t.status).replace('_', ' '))}</span>
+          <span>${esc(deptName(t.department))}</span>
+          <span>• diarsipkan ${esc(when)}</span>
+          <span>• ${esc(why)}</span>
+        </div>
+        <div class="task-detail">
+          ${t.result ? `<p><b>Hasil:</b><br>${renderRich(String(t.result).slice(0, 600))}</p>` : ''}
+          <button class="btn tiny ghost archive-open" data-id="${t.id}">📂 Buka lagi</button>
+          <button class="btn tiny ghost archive-view" data-id="${t.id}">📄 Lihat hasil</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
   function renderRich(text) {
     let html = esc(text);
     html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, url) => {
@@ -362,7 +442,7 @@
   function renderResults() {
     const el = $('#result-list');
     if (!el || !ui.state) return;
-    const done = ui.state.tasks.filter((t) => t.status === 'done' && t.result);
+    const done = ui.state.tasks.filter((t) => t.status === 'done' && t.result && !t.archivedAt);
     $('#result-count').textContent = done.length;
     if (!done.length) {
       el.innerHTML = '<div class="empty">Belum ada hasil selesai. Hasil tugas muncul di sini otomatis.</div>';
@@ -595,6 +675,16 @@
 
     const dl = $('#model-list');
     if (dl) dl.innerHTML = models.map((m) => `<option value="${esc(m)}"></option>`).join('');
+
+    // Pilihan model per tugas (opsional) — tidak mengubah model bawaan agen.
+    const taskModelSel = $('#task-model');
+    if (taskModelSel) {
+      const prev = taskModelSel.value;
+      const list = Array.from(new Set([...(models || []), ...((ui.state?.settings?.fallbackModels) || [])].map((m) => String(m || '').trim()).filter(Boolean)));
+      taskModelSel.innerHTML = ['<option value="">Auto (pakai model agen)</option>']
+        .concat(list.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`)).join('');
+      taskModelSel.value = list.includes(prev) ? prev : '';
+    }
 
     const sel = $('#set-model');
     const current = sel?.value || ui.state?.settings.model;
@@ -934,6 +1024,7 @@
         description: $('#task-desc').value,
         department: $('#task-dept').value,
         priority: $('#task-priority').value,
+        model: $('#task-model')?.value || undefined,
         mode: isProject ? 'project' : undefined,
       });
       // Tugas kecil: jalur langsung. Proyek: Nova rencanakan dulu (tanpa run task).
@@ -946,6 +1037,26 @@
     });
 
     $('#project-list')?.addEventListener('click', async (e) => {
+      const docBtn = e.target.closest('.project-doc');
+      if (docBtn) {
+        e.preventDefault();
+        const p = (ui.state.projects || []).find((x) => x.id === docBtn.dataset.projectId);
+        if (!p) return;
+        const kind = docBtn.dataset.kind;
+        if (kind === 'plan') openDocModal(`Rencana Proyek — ${p.title || 'Proyek'}`, p.planText || '(rencana belum tersedia)');
+        else openDocModal(`Laporan Akhir — ${p.title || 'Proyek'}`, p.report || '(laporan belum tersedia)');
+        return;
+      }
+      const copyBtn = e.target.closest('.project-doc-copy');
+      if (copyBtn) {
+        e.preventDefault();
+        const p = (ui.state.projects || []).find((x) => x.id === copyBtn.dataset.projectId);
+        if (!p) return;
+        const text = copyBtn.dataset.kind === 'plan' ? String(p.planText || '') : String(p.report || '');
+        const ok = await copyText(text);
+        if (ok) { copyBtn.textContent = '✓ Tersalin'; setTimeout(() => { copyBtn.textContent = copyBtn.dataset.kind === 'plan' ? '📋 Salin rencana' : '📋 Salin laporan'; }, 1500); }
+        return;
+      }
       const confirmBtn = e.target.closest('.project-confirm');
       if (confirmBtn) {
         e.preventDefault();
@@ -997,6 +1108,14 @@
         return;
       }
 
+      const arch = e.target.closest('.task-archive');
+      if (arch) {
+        e.stopPropagation();
+        const r = await API.post(`/api/task/${arch.dataset.id}/archive`, { reason: 'manual' });
+        if (!r.ok) alert(r.error || 'Gagal mengarsipkan tugas.');
+        return;
+      }
+
       const head = e.target.closest('.folder-head');
       if (head) {
         const folder = head.closest('.task-folder');
@@ -1039,10 +1158,51 @@
       }
     });
 
+    // Arsip tugas
+    $('#archive-toggle')?.addEventListener('click', () => {
+      const panel = $('#archive-panel');
+      if (!panel) return;
+      panel.hidden = !panel.hidden;
+      $('#archive-toggle').textContent = panel.hidden ? 'Lihat arsip' : 'Sembunyikan arsip';
+      if (!panel.hidden) renderArchive();
+    });
+    $('#archive-search')?.addEventListener('input', () => renderArchive());
+    $('#archive-refresh')?.addEventListener('click', () => renderArchive());
+    $('#archive-list')?.addEventListener('click', async (e) => {
+      const openBtn = e.target.closest('.archive-open');
+      if (openBtn) {
+        const r = await API.post(`/api/task/${openBtn.dataset.id}/unarchive`, {});
+        if (!r.ok) alert(r.error || 'Gagal membuka arsip.');
+        renderArchive();
+        return;
+      }
+      const viewBtn = e.target.closest('.archive-view');
+      if (viewBtn) {
+        const t = (ui.state.tasks || []).find((x) => x.id === viewBtn.dataset.id);
+        if (!t) return;
+        openDocModal(`Hasil Tugas (arsip) — ${t.title}`, resultText(t));
+      }
+    });
+
+    // Modal dokumen (rencana/laporan penuh)
+    $('#doc-modal-close')?.addEventListener('click', closeDocModal);
+    $('#doc-modal')?.addEventListener('click', (e) => { if (e.target.id === 'doc-modal') closeDocModal(); });
+    $('#doc-copy')?.addEventListener('click', async () => {
+      if (!ui.currentDoc) return;
+      const ok = await copyText(ui.currentDoc.text);
+      if (ok) { $('#doc-copy').textContent = '✓ Tersalin'; setTimeout(() => { $('#doc-copy').textContent = '📋 Salin'; }, 1500); }
+    });
+    $('#doc-download')?.addEventListener('click', () => {
+      if (!ui.currentDoc) return;
+      downloadText(safeName(ui.currentDoc.title), ui.currentDoc.text);
+    });
+
     $('#result-modal-close')?.addEventListener('click', closeResult);
     $('#result-modal')?.addEventListener('click', (e) => { if (e.target.id === 'result-modal') closeResult(); });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && $('#result-modal') && !$('#result-modal').hidden) closeResult();
+      if (e.key !== 'Escape') return;
+      if ($('#result-modal') && !$('#result-modal').hidden) closeResult();
+      if ($('#doc-modal') && !$('#doc-modal').hidden) closeDocModal();
     });
     $('#result-copy')?.addEventListener('click', async () => {
       const ok = await copyText(resultText(ui.state.tasks.find((x) => x.id === ui.currentResultId)));
@@ -1063,7 +1223,7 @@
       switchTab('tasks');
     });
     $('#download-all-results')?.addEventListener('click', () => {
-      const done = ui.state.tasks.filter((x) => x.status === 'done' && x.result);
+      const done = ui.state.tasks.filter((x) => x.status === 'done' && x.result && !x.archivedAt);
       if (!done.length) { alert('Belum ada hasil selesai.'); return; }
       downloadText('semua-hasil-kerja', done.map((t) => `\n\n---\n\n${resultText(t)}`).join(''));
     });

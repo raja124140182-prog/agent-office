@@ -223,6 +223,8 @@ class AgentOfficeServer {
       store.update((s) => {
         const t = s.tasks.find((x) => x.id === m[1]);
         if (!t) return;
+        // Menjalankan ulang tugas arsip otomatis membukanya kembali.
+        if (t.archivedAt) { t.archivedAt = null; t.archivedReason = null; }
         if (['done', 'failed', 'review', 'escalated'].includes(t.status)) {
           t.status = 'queued';
           t.result = t.result || '';
@@ -235,13 +237,37 @@ class AgentOfficeServer {
           t.revisions = 0;
           t.qaOffline = false;
           t.escalatedTo = null;
+          t.resultTruncated = false;
         } else if (t.status !== 'in_progress') {
           t.status = 'queued';
         }
       });
+      // Tugas dependen yang ikut gagal karena tugas ini dibuka kembali (proyek lanjut, bukan ulang dari awal).
+      try { engine.reopenDependents(task.id); } catch (err) { console.error('[reopen]', err.message); }
       engine.processTask(task.id).catch(() => {});
       this.sendState();
       return this.send(res, 200, { ok: true });
+    }
+
+    if ((m = p.match(/^\/api\/task\/([^/]+)\/archive$/)) && method === 'POST') {
+      const body = await this.readBody(req);
+      const found = engine.archiveTask(m[1], body.reason || 'manual');
+      if (!found) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      this.sendState();
+      return this.send(res, 200, { ok: true, task: found });
+    }
+
+    if ((m = p.match(/^\/api\/task\/([^/]+)\/unarchive$/)) && method === 'POST') {
+      const found = engine.unarchiveTask(m[1]);
+      if (!found) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      this.sendState();
+      return this.send(res, 200, { ok: true, task: found });
+    }
+
+    if (p === '/api/tasks/archive' && method === 'GET') {
+      const q = url.searchParams.get('q') || '';
+      const items = engine.listArchivedTasks(q);
+      return this.send(res, 200, { ok: true, total: items.length, items });
     }
 
     if ((m = p.match(/^\/api\/task\/([^/]+)\/revise$/)) && method === 'POST') {
@@ -253,6 +279,7 @@ class AgentOfficeServer {
         const t = s.tasks.find((x) => x.id === m[1]);
         if (!t) return;
         t.status = 'queued';
+        if (t.archivedAt) { t.archivedAt = null; t.archivedReason = null; }
         t.description = `${t.description || ''}\n\n[Permintaan revisi dari pengguna] ${feedback}`.trim();
         t.result = '';
         t.review = null;
@@ -276,6 +303,7 @@ class AgentOfficeServer {
       const taskTitle = store.get().tasks.find((x) => x.id === m[1])?.title || m[1];
       const assignee = store.get().tasks.find((x) => x.id === m[1])?.assignedTo || 'nova';
       store.activity(`Revisi diminta: "${taskTitle}"`, 'info', assignee);
+      try { engine.reopenDependents(m[1]); } catch (err) { console.error('[reopen]', err.message); }
       engine.processTask(m[1]).catch(() => {});
       this.sendState();
       return this.send(res, 200, { ok: true });
@@ -315,6 +343,7 @@ class AgentOfficeServer {
           'llmMaxConcurrent', 'llmMaxConcurrentPerModel',
           'numThread', 'numGpu', 'numCtx', 'autoRun', 'allowRead', 'allowWrite',
           'allowShell', 'allowNetwork', 'workHours', 'maxToolRounds', 'tickMs',
+          'autoArchive', 'autoArchiveFinalDays', 'autoArchiveMaxAgeDays',
         ];
         for (const key of allowed) {
           if (!(key in body)) continue;

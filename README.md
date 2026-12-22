@@ -10,11 +10,16 @@
 - **Routing & delegasi tugas**: tugas baru diarahkan ke kepala divisi terkait; kepala divisi dapat mendelegasikan ke anggota tim dan mengonsolidasikan hasil. Nova bertindak sebagai direktur/task router.
 - **Eksekusi berbasis tool**: agen dapat memanggil tool (baca/tulis file, shell, analisis data, pencarian web, HTTP GET, generate image, delegasi, dll.) sesuai izin yang diaktifkan.
 - **QA gate & revisi**: hasil tugas dapat direview QA, ditolak untuk perbaikan (dengan batas revisi), dan diminta revisi oleh pengguna.
+- **Pemulihan hasil terpotong**: bila model berhenti karena batas token (`finish_reason=length`) atau teks berakhir tidak wajar, Agent Office otomatis meminta lanjutan, menggabungkannya (tanpa duplikasi), lalu menyerahkan hasil utuh ke QA. Tugas dokumen/spesifikasi mendapat budget output lebih besar.
+- **Penutupan proyek otomatis**: proyek yang seluruh tugas + sub-tugasnya sudah terminal (`done/failed/cancelled/escalated`) selalu ditutup dan diberi laporan akhir; bila ada kegagalan, laporan menyebut tugas yang gagal/eskalasi beserta penyebab dan langkah lanjut.
+- **Dependensi tahan eskalasi**: tugas yang bergantung pada tugas berstatus `escalated` ditahan (`blocked`) — bukan mati permanen. Setelah tugas eskalasi dijalankan ulang/direvisi, dependen terbuka kembali dan proyek lanjut tanpa mengulang dari awal.
+- **Arsip tugas**: tugas final atau berumur > 1 bulan dipindahkan ke arsip (manual atau otomatis terjadwal). Arsip bukan hapus: tidak tampil di papan utama, tetap tersimpan, bisa dicari dan dibuka kembali.
+- **Model per tugas (opsional)**: form tugas dapat memilih model AI khusus untuk tugas tersebut tanpa mengubah mapping model bawaan tiap agen.
 - **Diskusi/rapat multi-agen**: rapat terstruktur dengan putaran, agenda, mode "sampai kesimpulan", kelanjutan diskusi, dan pembuatan notulensi.
 - **Kantor visual real-time**: kanvas interaktif (zoom/pan), status & pergerakan agen, bubble pikiran, chat langsung, papan tugas/progres/hasil, browser workspace, dan editor skin agen.
 - **Agent skills per profesi**: skill dapat ditambah/edit/assign/aktif-nonaktif dan disuntikkan ke prompt agen sesuai departemen/agen.
-- **Persistensi & pemulihan**: state disimpan di `data/state.json` (dengan backup `data/state.sebelumnya.json`), tugas yang berjalan dapat dilanjutkan setelah restart.
-- **Mitigasi limit LLM**: retry + exponential backoff, pacing panggilan, dan fallback model otomatis (untuk provider OpenAI-compatible) dapat dikonfigurasi di Settings.
+- **Persistensi & pemulihan**: state disimpan di `data/state.json` (dengan backup bergilir), tugas yang berjalan dapat dilanjutkan setelah restart.
+- **Mitigasi limit LLM**: retry + exponential backoff, pacing panggilan, cooldown per model, batas konkurensi, dan fallback model otomatis (untuk provider OpenAI-compatible) dapat dikonfigurasi di Settings.
 
 ## Arsitektur
 
@@ -58,6 +63,11 @@ agent-office/
 │  ├─ movement-test.js
 │  ├─ bigdata-test.js
 │  ├─ tool-report-test.js
+│  ├─ unit-hardening-test.js
+│  ├─ project-intake-test.js
+│  ├─ audit-internal-test.js
+│  ├─ server-routes-test.js
+│  ├─ recovery-archive-test.js
 │  └─ continuous-monitor.js
 ├─ data/                    # state runtime (dibuat/diisi saat berjalan)
 └─ workspace/               # sandbox file kerja agen
@@ -99,14 +109,33 @@ Pengaturan utama dapat diubah dari panel **Settings**:
 - Otomasi tugas & batas putaran tool
 - Izin tool: baca/tulis file, shell, akses jaringan
 - Parameter runtime (context, interval tick, dll.)
+- Arsip otomatis: `autoArchive`, `autoArchiveFinalDays` (default 7), `autoArchiveMaxAgeDays` (default 30)
+
+## API Tambahan (Pemulihan & Arsip)
+
+- `POST /api/task/:id/run` — jalankan ulang tugas (termasuk `failed`/`escalated`); membuka kembali tugas dependen yang ikut gagal.
+- `POST /api/task/:id/revise` — kirim revisi untuk tugas; juga membuka kembali dependen yang tertaut.
+- `POST /api/task/:id/archive` / `POST /api/task/:id/unarchive` — arsipkan / buka kembali tugas (arsip bukan hapus).
+- `GET /api/tasks/archive?q=` — cari tugas yang diarsipkan.
+- `POST /api/task` menerima field opsional `model` (model per tugas, tidak mengubah model bawaan agen).
 
 ## Pengujian
 
 Tes berbasis Node (tanpa framework eksternal):
 
 ```bash
+npm run test:all
+```
+
+Perintah di atas menjalankan seluruh tes aman (syntax check, hardening, intake proyek, tool-report, audit internal, rute server terisolasi, pemulihan & arsip). Semuanya memakai state sementara/mock sehingga tidak menyentuh `data/state.json` asli.
+
+Tes individual:
+
+```bash
 node tests/tool-report-test.js
 node tests/bigdata-test.js
+node tests/recovery-archive-test.js
+node tests/server-routes-test.js
 ```
 
 Tes integrasi/gerak (`tests/smoke-test.js`, `tests/movement-test.js`) bergantung pada server & LLM dan dapat memodifikasi state. Jalankan **hanya pada instance/server uji terisolasi** (port/direktori data & workspace terpisah), jangan pada server utama/produksi lokal yang berisi data penting.

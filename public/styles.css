@@ -379,6 +379,8 @@ textarea { resize: vertical; }
 .status.done { background: #16a34a; }
 .status.blocked { background: #64748b; }
 .status.failed { background: #dc2626; }
+.status.escalated { background: #b45309; }
+.status.cancelled { background: #475569; }
 @keyframes statusPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.25); } }
 
 .task-detail { display: none; margin-top: 8px; font-size: 11px; color: #cbd5e1; line-height: 1.6; border-top: 1px solid var(--line); padding-top: 8px; }
@@ -523,6 +525,16 @@ textarea { resize: vertical; }
 .skin-body { padding: 14px; overflow: auto; }
 #skin-color { height: 38px; padding: 2px; }
 #file-modal-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ==================== Dokumen Proyek & Arsip ==================== */
+.doc-preview { margin-top: 8px; }
+.doc-pre { white-space: pre-wrap; font-size: 11px; margin-top: 8px; max-height: 200px; overflow: auto; color: #cbd5e1; line-height: 1.6; }
+.doc-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+#doc-modal .modal-box { width: min(1020px, 96vw); }
+#doc-modal-body { font-family: var(--mono); font-size: 12px; }
+.task.archived { opacity: .92; border-left-color: #475569; }
+#archive-panel { margin-top: 8px; }
+#archive-panel input { flex: 1; }
 
 /* ==================== Responsive & Motion ==================== */
 @media (max-width: 1400px) {

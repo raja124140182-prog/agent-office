@@ -11,6 +11,7 @@ const tests = [
   { name: 'tool-report', cmd: process.execPath, args: ['tests/tool-report-test.js'] },
   { name: 'audit-internal', cmd: process.execPath, args: ['tests/audit-internal-test.js'] },
   { name: 'server-routes', cmd: process.execPath, args: ['tests/server-routes-test.js'] },
+  { name: 'recovery-archive', cmd: process.execPath, args: ['tests/recovery-archive-test.js'] },
 ];
 
 let failed = 0;
