@@ -10,6 +10,7 @@ const tests = [
   { name: 'project-intake', cmd: process.execPath, args: ['tests/project-intake-test.js'] },
   { name: 'tool-report', cmd: process.execPath, args: ['tests/tool-report-test.js'] },
   { name: 'audit-internal', cmd: process.execPath, args: ['tests/audit-internal-test.js'] },
+  { name: 'server-routes', cmd: process.execPath, args: ['tests/server-routes-test.js'] },
 ];
 
 let failed = 0;

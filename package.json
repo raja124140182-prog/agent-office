@@ -14,6 +14,7 @@
     "test:project-intake": "node tests/project-intake-test.js",
     "test:tool-report": "node tests/tool-report-test.js",
     "test:audit": "node tests/audit-internal-test.js",
+    "test:routes": "node tests/server-routes-test.js",
     "test:all": "node scripts/test-all.js",
     "scan:staged": "node scripts/scan-staged-secrets.js",
     "push:safe": "node scripts/safe-push.js"

@@ -133,6 +133,7 @@ class AgentOfficeServer {
   async handleApi(req, res, url) {
     const p = url.pathname;
     const method = req.method;
+    let m;
     const auth = this.authorize(req, method);
     if (!auth.ok) return this.send(res, 403, { ok: false, error: auth.reason });
 
@@ -152,6 +153,7 @@ class AgentOfficeServer {
         provider: store.get().settings.llmProvider || 'ollama',
         agents: store.get().agents.length,
         tasks: store.get().tasks.length,
+        llmApiKeySet: !!String(store.get().settings.llmApiKey || '').trim(),
       });
     }
 
@@ -207,7 +209,6 @@ class AgentOfficeServer {
       return this.send(res, 200, { ok: true, project });
     }
 
-    let m;
     if ((m = p.match(/^\/api\/task\/([^/]+)\/run$/)) && method === 'POST') {
       const task = store.get().tasks.find((t) => t.id === m[1]);
       if (!task) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
