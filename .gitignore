@@ -1,0 +1,53 @@
+﻿# Dependencies & environments
+node_modules/
+.venv/
+.venv-image/
+
+# Model/cache & local artifacts
+.model-cache/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Runtime data / state (may contain API keys and local state)
+data/
+data/state.json
+data/state.sebelumnya.json
+data/state*.json
+data/*.bak*
+data/state.corrupt-*.json
+data/regression-state/
+data/regression-workspace/
+
+# Secrets / credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*credential*
+*credentials*
+*secret*.json
+*secrets*.json
+
+# Agent workspace / generated artifacts (local client/task outputs)
+workspace/
+workspace/**
+
+# Local tool binaries/installers (large third-party)
+tools/LibreSprite-*/
+tools/*.zip
+tools/*.exe
+tools/*.dll
+
+# OS/editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

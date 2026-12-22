@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agent Office — Kantor Virtual AI</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b1226'/%3E%3Ctext x='32' y='45' font-size='40' text-anchor='middle' fill='%23f5c451'%3E%E2%97%86%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">◆</div>
+      <div>
+        <h1>AGENT OFFICE</h1>
+        <p>Kantor virtual AI • bekerja, berkolaborasi, mengakses perangkat</p>
+      </div>
+    </div>
+    <div class="top-status">
+      <span class="pill" id="pill-ollama"><i class="dot"></i> Ollama</span>
+      <span class="pill" id="pill-model"><i class="dot"></i> model</span>
+      <span class="pill" id="pill-agents"><i class="dot"></i> agen</span>
+      <button class="btn ghost" id="btn-refresh" title="Muat ulang status">↻</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="office-panel">
+      <div class="panel-head">
+        <h2>Kantor Virtual <span class="muted">/ ruangan per divisi • live</span></h2>
+        <div class="head-actions">
+          <div class="legend" id="legend"></div>
+          <button class="btn tiny ghost" id="btn-meeting" title="Diskusi/rapat pimpinan &amp; tim">🗣 Diskusi</button>
+          <button class="btn tiny ghost" id="btn-workhours" title="Semua agen duduk di meja masing-masing">🕘 Jam Kerja</button>
+          <button class="btn tiny ghost" id="btn-hd" title="Ganti tampilan HD / Retro">Tampilan: HD</button>
+          <button class="btn tiny ghost" id="btn-chat-toggle" title="Tutup / buka chat pribadi">💬 Tutup chat</button>
+          <button class="btn tiny ghost" id="btn-file-dock" title="Akses file workspace langsung dari kantor">📁 File</button>
+        </div>
+      </div>
+      <div class="stage" id="stage">
+        <canvas id="office" width="1920" height="1080" aria-label="Kantor virtual agen AI"></canvas>
+        <div class="meeting-bar" id="meeting-bar" hidden>
+          <span class="tag">DISKUSI</span>
+          <input id="meeting-topic" placeholder="Judul rapat, mis. Mekanik battle koleksi makhluk" />
+          <select id="meeting-rounds" title="Jumlah putaran diskusi">
+            <option value="1">1 putaran</option>
+            <option value="2" selected>2 putaran</option>
+            <option value="3">3 putaran</option>
+            <option value="0">∞ Sampai kesimpulan (maks 8 putaran)</option>
+          </select>
+          <button class="btn tiny primary" id="meeting-start">Mulai</button>
+          <button class="btn tiny ghost" id="meeting-continue" disabled title="Belum ada diskusi yang selesai">Lanjutkan</button>
+          <button class="btn tiny ghost" id="meeting-end">Akhiri</button>
+          <button class="btn tiny ghost" id="meeting-close" title="Tutup panel">✕</button>
+          <textarea id="meeting-detail" rows="2" placeholder="Detail / agenda — membahas tentang apa, dan langkah selanjutnya apa. Bisa diisi ulang saat Lanjutkan."></textarea>
+        </div>
+        <div class="stage-hint">Klik agen untuk chat • Scroll untuk zoom • Drag untuk geser peta • Ruangan per divisi &amp; Lantai Pimpinan</div>
+      </div>
+      <div class="ticker" id="ticker">Menyiapkan kantor…</div>
+    </section>
+
+    <section class="direct-chat-panel" id="direct-chat-panel">
+      <div class="direct-head">
+        <h2>Chat Langsung</h2>
+        <span class="muted small">pilih satu agen</span>
+        <button class="btn tiny ghost" id="btn-chat-close" title="Tutup chat pribadi">✕</button>
+      </div>
+      <div class="card chat-head">
+        <label>Agen pilihan
+          <select id="direct-agent"></select>
+        </label>
+        <span class="muted small" id="direct-role">—</span>
+      </div>
+      <div id="direct-log" class="chat-log"></div>
+      <form id="direct-form" class="chat-input">
+        <input id="direct-text" placeholder="Kirim pesan ke agen…" autocomplete="off" />
+        <button class="btn primary" type="submit">Kirim</button>
+      </form>
+    </section>
+
+    <aside class="side-panel">
+      <div class="leader-card" id="leader-card"></div>
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="tasks">Tugas</button>
+        <button class="tab" data-tab="progress">Progres</button>
+        <button class="tab" data-tab="results">Hasil</button>
+        <button class="tab" data-tab="chat">Chat</button>
+        <button class="tab" data-tab="team">Tim</button>
+        <button class="tab" data-tab="files">File</button>
+        <button class="tab" data-tab="settings">Settings</button>
+      </nav>
+
+      <!-- TASKS -->
+      <div class="tab-content active" id="tab-tasks">
+        <form id="task-form" class="card form">
+          <label>Judul tugas
+            <input id="task-title" placeholder="mis. Buatkan laporan penjualan Q3" required />
+          </label>
+          <label>Detail (opsional)
+            <textarea id="task-desc" rows="3" placeholder="Jelaskan hasil yang diharapkan…"></textarea>
+          </label>
+          <div class="row">
+            <label>Departemen
+              <select id="task-dept">
+                <option value="">Auto (Brain)</option>
+                <option value="brain">Brain / Direktur</option>
+                <option value="engineering">Engineering</option>
+                <option value="research">Research</option>
+                <option value="design">Design</option>
+                <option value="ops">Operations</option>
+                <option value="qa">Quality Assurance</option>
+              </select>
+            </label>
+            <label>Prioritas
+              <select id="task-priority">
+                <option value="normal">Normal</option>
+                <option value="high">Tinggi</option>
+                <option value="low">Rendah</option>
+              </select>
+            </label>
+          </div>
+          <button class="btn primary" type="submit">➤ Beri Tugas</button>
+          <p class="hint">Brain akan memilih departemen &amp; agen otomatis bila di-auto.</p>
+        </form>
+
+        <div class="section-head">
+          <h3>Papan Tugas <span class="count" id="task-count">0</span></h3>
+          <button class="btn tiny ghost" id="clear-tasks">Bersihkan</button>
+        </div>
+        <div id="task-list" class="list"></div>
+      </div>
+
+      <!-- PROGRESS -->
+      <div class="tab-content" id="tab-progress">
+        <div class="card" id="progress-card"></div>
+        <div id="progress-list" class="list"></div>
+        <p class="hint">Klik baris agen untuk membuka chat mereka.</p>
+      </div>
+
+      <!-- RESULTS -->
+      <div class="tab-content" id="tab-results">
+        <div class="section-head">
+          <h3>Hasil Kerja <span class="count" id="result-count">0</span></h3>
+          <button class="btn tiny ghost" id="download-all-results">Unduh semua (.md)</button>
+        </div>
+        <div id="result-list" class="list"></div>
+      </div>
+
+      <!-- CHAT -->
+      <div class="tab-content" id="tab-chat">
+        <div class="card chat-head">
+          <label>Agen
+            <select id="chat-agent"></select>
+          </label>
+          <span class="muted small" id="chat-agent-role">—</span>
+        </div>
+        <div id="chat-log" class="chat-log"></div>
+        <form id="chat-form" class="chat-input">
+          <input id="chat-text" placeholder="Tulis pesan ke agen…" autocomplete="off" />
+          <button class="btn primary" type="submit">Kirim</button>
+        </form>
+      </div>
+
+      <!-- TEAM -->
+      <div class="tab-content" id="tab-team">
+        <p class="hint" style="margin:0 0 10px">Tiap agen bisa memakai model berbeda. <b>Auto</b> = mengikuti model global di Settings. Semua model berjalan lokal di komputer Anda lewat Ollama / provider yang dikonfigurasi.</p>
+        <div id="team-grid" class="team-grid"></div>
+        <div class="card" style="margin-top:12px">
+          <div class="section-head">
+            <h3>Agent Skills per Profesi <span class="count" id="skill-count">0</span></h3>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <button class="btn tiny ghost" id="skill-add">+ Skill</button>
+              <button class="btn tiny ghost" id="skills-reset">Reset default</button>
+            </div>
+          </div>
+          <p class="hint">Skill adalah instruksi/keahlian tambahan yang disuntikkan ke prompt agen sesuai profesi (departemen) atau agen tertentu. Aktif/nonaktifkan, edit, atau tambah skill sesuai kebutuhan proyek.</p>
+          <div id="skills-list" class="list"></div>
+        </div>
+      </div>
+
+      <!-- FILES -->
+      <div class="tab-content" id="tab-files">
+        <div class="card">
+          <div class="section-head">
+            <h3>Workspace</h3>
+            <div style="display:flex;gap:5px">
+              <button class="btn tiny ghost" id="file-up">⬆ Atas</button>
+              <button class="btn tiny ghost" id="file-mkdir">+ Folder</button>
+              <button class="btn tiny ghost" id="file-delete" disabled>🗑 Hapus</button>
+            </div>
+          </div>
+          <p class="hint" id="file-path">.</p>
+          <div id="file-list" class="list compact"></div>
+        </div>
+        <p class="hint">Agent hanya bisa mengakses folder ini. Aktifkan <b>allowWrite</b> / <b>allowShell</b> di Settings untuk memberi izin lebih.</p>
+      </div>
+
+      <!-- SETTINGS -->
+      <div class="tab-content" id="tab-settings">
+        <div class="card form">
+          <h3>Mesin AI</h3>
+          <label>Provider
+            <select id="set-provider">
+              <option value="ollama">Ollama (lokal)</option>
+              <option value="openai">OpenAI-compatible (9router, API, gateway)</option>
+            </select>
+          </label>
+          <label>Model
+            <div class="row">
+              <input id="set-model" list="model-list" placeholder="pilih / ketik nama model" autocomplete="off" />
+              <button class="btn tiny ghost" id="reload-models" title="Muat daftar model">↻</button>
+            </div>
+            <datalist id="model-list"></datalist>
+          </label>
+          <label>URL / Base URL
+            <input id="set-url" value="http://127.0.0.1:11434" placeholder="http://127.0.0.1:11434 atau http://localhost:20128" />
+          </label>
+          <label>API Key <span class="muted small">(untuk 9router/API; kosongkan untuk Ollama lokal)</span>
+            <input id="set-apikey" type="password" placeholder="sk-..." autocomplete="off" />
+          </label>
+          <p class="hint">Contoh 9router: Provider = OpenAI-compatible, URL = <code>http://localhost:20128</code>, isi API Key dari dashboard 9router, lalu pilih model (mis. <code>oc/deepseek-v4.1-flash-free</code>, <code>oc/big-pickle</code>, atau combo <code>free-stack</code>).</p>
+          <div class="row">
+            <label>Thread CPU (0 = auto, Ollama)
+              <input type="number" id="set-thread" min="0" max="128" value="0" />
+            </label>
+            <label>GPU layers (-1 = auto, 0 = CPU, Ollama)
+              <input type="number" id="set-gpu" min="-1" max="200" value="-1" />
+            </label>
+          </div>
+          <label>Ukuran context (num_ctx, Ollama)
+            <input type="number" id="set-ctx" min="512" max="131072" step="512" value="4096" />
+          </label>
+          <label>Model cadangan (fallback, pisahkan koma)
+            <input id="set-fallback-models" placeholder="contoh: oc/deepseek-v4.1-flash-free, oc/mimo-v2.6-flash-free" autocomplete="off" />
+          </label>
+          <p class="hint">Jika model utama terkena limit/rate limit (429) atau kuota habis, sistem akan mencoba ulang (retry + backoff) lalu beralih ke model cadangan secara otomatis. Disarankan isi 1–2 model alternatif yang tersedia di provider yang sama.</p>
+          <div class="row">
+            <label>Maks retry LLM
+              <input type="number" id="set-retry" min="0" max="8" value="3" />
+            </label>
+            <label>Jeda antar panggilan (ms)
+              <input type="number" id="set-interval" min="0" max="10000" step="50" value="300" />
+            </label>
+          </div>
+          <button class="btn ghost" id="save-engine">Simpan pengaturan AI</button>
+
+          <h3>Otomasi</h3>
+          <label class="toggle"><input type="checkbox" id="set-autorun" /><span>Jalankan tugas otomatis</span></label>
+          <label>Putaran tool maksimal
+            <input type="number" id="set-rounds" min="1" max="6" value="3" />
+          </label>
+          <label>Interval update gerak (ms)
+            <input type="number" id="set-tick" min="50" max="200" step="50" value="100" />
+          </label>
+
+          <h3>Izin Agen (akses perangkat)</h3>
+          <label class="toggle"><input type="checkbox" id="set-read" /><span>Baca file (read_file)</span></label>
+          <label class="toggle"><input type="checkbox" id="set-write" /><span>Tulis file (write_file)</span></label>
+          <label class="toggle danger"><input type="checkbox" id="set-shell" /><span>Jalankan perintah (run_command)</span></label>
+          <p class="warn">⚠ Akses shell hanya untuk perintah yang Anda percaya. Perintah destruktif diblokir otomatis, tapi tetap gunakan dengan bijak.</p>
+          <label class="toggle"><input type="checkbox" id="set-network" /><span>Akses internet (web_search, http_get)</span></label>
+          <p class="warn">⚠ Agen bisa mencari &amp; mengambil data dari situs publik. Alamat lokal/privat (127.0.0.1, 192.168.*) tetap diblokir.</p>
+          <button class="btn primary" id="save-perms">Simpan izin</button>
+
+          <h3>Data</h3>
+          <button class="btn ghost danger-text" id="reset-all">Reset seluruh kantor</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="file-modal" class="modal" hidden>
+    <div class="modal-box file-modal">
+      <div class="modal-head">
+        <h3>📁 File Workspace</h3>
+        <button class="btn tiny ghost" id="file-modal-close">✕ Tutup</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn tiny ghost" id="file-modal-up">⬆ Atas</button>
+        <button class="btn tiny ghost" id="file-modal-mkdir">+ Folder</button>
+        <button class="btn tiny ghost" id="file-modal-delete" disabled>🗑 Hapus</button>
+        <span class="muted small" id="file-modal-path">.</span>
+        <button class="btn tiny" id="file-modal-download">⬇ Unduh</button>
+        <button class="btn tiny ghost" id="file-modal-tab">Buka di tab File</button>
+      </div>
+      <div class="file-modal-body">
+        <div id="file-modal-list" class="list compact"></div>
+        <div id="file-modal-preview" class="file-preview"><p class="hint">Pilih file untuk melihat isinya.</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="skin-modal" class="modal" hidden>
+    <div class="modal-box skin-modal">
+      <div class="modal-head">
+        <h3>✎ Design Bentuk Agen</h3>
+        <button class="btn tiny ghost" id="skin-modal-close">✕ Tutup</button>
+      </div>
+      <div class="skin-body">
+        <div class="card form">
+          <label>Agen
+            <select id="skin-agent"></select>
+          </label>
+          <label>Bentuk
+            <select id="skin-shape">
+              <option value="human">Manusia (bawaan)</option>
+              <option value="robot">Robot</option>
+              <option value="blob">Blob</option>
+              <option value="cat">Kucing</option>
+              <option value="box">Kotak</option>
+            </select>
+          </label>
+          <div class="row">
+            <label>Warna
+              <input type="color" id="skin-color" value="#4ade80" />
+            </label>
+            <label>Aksesoris
+              <select id="skin-accessory">
+                <option value="none">Tidak ada</option>
+                <option value="hat">Topi</option>
+                <option value="glasses">Kacamata</option>
+                <option value="antenna">Antena</option>
+              </select>
+            </label>
+          </div>
+          <label>Ukuran <span class="muted small" id="skin-scale-label">100%</span>
+            <input type="range" id="skin-scale" min="70" max="160" value="100" />
+          </label>
+          <p class="hint">Perubahan langsung terlihat di lantai kantor dan tersimpan di browser Anda.</p>
+          <button class="btn ghost" id="skin-reset">Kembalikan ke bentuk bawaan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="result-modal" class="modal" hidden>
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="result-modal-title">Hasil kerja</h3>
+        <button class="btn tiny ghost" id="result-modal-close">✕ Tutup</button>
+      </div>
+      <div class="modal-actions">
+        <button class="btn tiny" id="result-copy">📋 Salin</button>
+        <button class="btn tiny" id="result-download">⬇ Unduh .md</button>
+        <button class="btn tiny ghost" id="result-revise">✎ Minta Revisi</button>
+      </div>
+      <div id="result-modal-body" class="result-rich"></div>
+    </div>
+  </div>
+
+  <script src="/office.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

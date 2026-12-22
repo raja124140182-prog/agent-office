@@ -1,0 +1,1238 @@
+/**
+ * Agent Office — UI Controller
+ * Mengelola komunikasi API/SSE, rendering panel, dan interaksi pengguna.
+ * Bergantung pada: window.Office (office.js) dan elemen DOM di index.html.
+ */
+(function () {
+  'use strict';
+
+  /* =============================== Utilitas =============================== */
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+  const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  }[ch]));
+
+  const fmtTime = (ts) => new Date(ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+
+  const DEPT_LABELS = {
+    brain: 'Brain',
+    engineering: 'Engineering',
+    research: 'Research',
+    design: 'Design',
+    ops: 'Operations',
+    qa: 'QA',
+  };
+  const deptName = (id) => DEPT_LABELS[id] || id;
+
+  function safe(label, fn) {
+    try { fn(); } catch (err) { console.error(`[render:${label}]`, err); }
+  }
+
+  /* =============================== State UI =============================== */
+  const ui = {
+    state: null,
+    currentChatAgent: localStorage.getItem('ao.chatAgent') || 'nova',
+    seenMessages: new Set(),
+    closedTasks: new Set(),
+    closedFolders: new Set(),
+    filePath: '.',
+    selectedFile: null,
+    dockFilePath: '.',
+    dockSelected: null,
+    currentResultId: null,
+    viewMode: localStorage.getItem('ao.viewMode') || '3d',
+    agentSkins: (() => {
+      try { return JSON.parse(localStorage.getItem('ao.agentSkins') || '{}') || {}; } catch { return {}; }
+    })(),
+    chatCollapsed: (() => {
+      const stored = localStorage.getItem('ao.chatCollapsed');
+      return stored === null ? window.innerWidth < 1500 : stored === '1';
+    })(),
+    pollTimer: null,
+  };
+
+  const DIV_FOLDERS = [
+    { id: 'design', label: 'Design', icon: '🎨' },
+    { id: 'engineering', label: 'Code', icon: '💻' },
+    { id: 'brain', label: 'Notulensi', icon: '📝' },
+    { id: 'research', label: 'Research', icon: '🔎' },
+    { id: 'ops', label: 'Operations', icon: '⚙️' },
+    { id: 'qa', label: 'QA', icon: '✅' },
+  ];
+
+  /* =============================== API Client ============================= */
+  const API = {
+    async request(path, options = {}) {
+      const res = await fetch(path, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options,
+        body: options.body ? JSON.stringify(options.body) : undefined,
+      });
+      return res.json().catch(() => ({ ok: false, error: 'Respons tidak valid' }));
+    },
+    get(path) { return this.request(path); },
+    post(path, body) { return this.request(path, { method: 'POST', body }); },
+    del(path) { return this.request(path, { method: 'DELETE' }); },
+  };
+
+  /* ============================= State Helpers ============================ */
+  function agentById(id) {
+    return ui.state?.agents?.find((a) => a.id === id) || null;
+  }
+
+  function setState(next) {
+    if (!next || !next.agents) return;
+    ui.state = next;
+
+    // Satu panel yang error tidak boleh membekukan seluruh UI.
+    safe('canvas', () => Office.setState(ui.state));
+    safe('status', renderStatus);
+    safe('legend', renderLegend);
+    safe('ticker', renderTicker);
+    safe('tasks', renderTasks);
+    safe('results', renderResults);
+    safe('progress', renderProgress);
+    safe('team', renderTeam);
+    safe('chat', renderChat);
+    safe('settings', syncSettings);
+    safe('meeting', syncMeetingControls);
+  }
+
+  function patchAgents(list) {
+    if (!ui.state || !Array.isArray(list)) return;
+    const map = new Map(list.map((x) => [x.id, x]));
+    for (const a of ui.state.agents) {
+      const next = map.get(a.id);
+      if (next) Object.assign(a, next);
+    }
+    Office.setState(ui.state);
+  }
+
+  function saveSkins() {
+    localStorage.setItem('ao.agentSkins', JSON.stringify(ui.agentSkins));
+    Office.setSkins(ui.agentSkins);
+  }
+
+  function applyChatCollapsed() {
+    document.body.classList.toggle('chat-collapsed', ui.chatCollapsed);
+    const btn = $('#btn-chat-toggle');
+    if (btn) btn.textContent = ui.chatCollapsed ? '💬 Buka chat' : '💬 Tutup chat';
+  }
+
+  function syncMeetingControls() {
+    const btn = $('#meeting-continue');
+    if (!btn) return;
+    const m = ui.state?.meeting;
+    const canContinue = !!m && m.status !== 'active';
+    btn.disabled = !canContinue;
+    btn.title = canContinue ? `Lanjutkan: ${m.topic}` : 'Belum ada diskusi yang selesai';
+  }
+
+  /* =============================== Renderers ============================== */
+  function renderStatus() {
+    const online = $('#pill-ollama');
+    const prov = ui.state.settings.llmProvider === 'openai' ? 'LLM' : 'Ollama';
+    online.classList.toggle('off', !window.__ollamaOk);
+    online.classList.toggle('on', !!window.__ollamaOk);
+    online.innerHTML = `<i class="dot"></i> ${prov} ${window.__ollamaOk === undefined ? '…' : (window.__ollamaOk ? 'online' : 'offline')}`;
+    $('#pill-model').innerHTML = `<i class="dot"></i> ${esc(ui.state.settings.model || '-')}`;
+    $('#pill-agents').innerHTML = `<i class="dot"></i> ${ui.state.agents.length} agen`;
+
+    const wh = $('#btn-workhours');
+    if (wh) {
+      const on = !!ui.state.settings.workHours;
+      wh.textContent = on ? '🕘 Jam Kerja: ON' : '🕘 Jam Kerja';
+      wh.classList.toggle('on', on);
+    }
+  }
+
+  function renderLegend() {
+    if ($('#legend').children.length) return;
+    $('#legend').innerHTML = Object.values(ui.state.departments).map((d) =>
+      `<span><i style="background:${d.color}"></i>${esc(d.label)}</span>`
+    ).join('');
+  }
+
+  function renderTicker() {
+    const active = ui.state.tasks.filter((t) => t.status === 'in_progress');
+    const last = ui.state.activities[0];
+    let msg = last ? `<b>${esc(last.text)}</b>` : '<b>Sistem siap.</b> Beri tugas pertama Anda.';
+
+    if (ui.state.meeting?.status === 'active') {
+      const m = ui.state.meeting;
+      const total = m.rounds === 0 ? '∞' : (m.rounds || 1);
+      const fokus = m.detail ? ` — fokus: ${esc(m.detail.slice(0, 70))}` : '';
+      msg = `<b>🗣 DISKUSI:</b> ${esc(m.topic)} — putaran ${m.round || 1}/${total}, ${m.turns.length} giliran${fokus} &nbsp;|&nbsp; ${msg}`;
+    } else if (ui.state.meeting) {
+      const conclusion = ui.state.meeting.conclusion
+        ? ` — <b>kesimpulan putaran ${ui.state.meeting.conclusion.round}</b>`
+        : ui.state.meeting.hardStop ? ' — batas putaran tanpa kesimpulan' : '';
+      msg = `<b>✓ Diskusi selesai:</b> ${esc(ui.state.meeting.topic)}${conclusion} — klik 🗣 Diskusi lalu <b>Lanjutkan</b> untuk menyambung &nbsp;|&nbsp; ${msg}`;
+    }
+
+    if (active.length) {
+      msg = `<b>${active.length} tugas berjalan:</b> ${esc(active.map((t) => t.title).join(' • '))} &nbsp;|&nbsp; ${msg}`;
+    }
+    $('#ticker').innerHTML = msg;
+  }
+
+  function folderLabel(dept) {
+    return DIV_FOLDERS.find((f) => f.id === dept) || { id: dept || 'other', label: deptName(dept || 'other'), icon: '📁' };
+  }
+
+  function renderTasks() {
+    $('#task-count').textContent = ui.state.tasks.length;
+    const list = $('#task-list');
+    if (!ui.state.tasks.length) {
+      list.innerHTML = '<div class="empty">Belum ada tugas.<br>Beri tugas lewat form di atas.</div>';
+      return;
+    }
+
+    const groups = new Map();
+    for (const f of DIV_FOLDERS) groups.set(f.id, []);
+    for (const t of ui.state.tasks) {
+      const k = groups.has(t.department) ? t.department : (t.department || 'other');
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(t);
+    }
+
+    const order = DIV_FOLDERS.map((f) => f.id)
+      .concat(Array.from(groups.keys()).filter((k) => !DIV_FOLDERS.find((f) => f.id === k)));
+
+    list.innerHTML = order.filter((k) => (groups.get(k) || []).length).map((k) => {
+      const f = folderLabel(k);
+      const items = groups.get(k) || [];
+      const depColor = ui.state.departments[k]?.color || '#64748b';
+      const open = !ui.closedFolders.has(k);
+
+      const body = items.map((t) => {
+        const dep = ui.state.departments[t.department] || { color: '#64748b' };
+        const who = ui.state.agents.find((a) => a.id === t.assignedTo);
+        const steps = (t.steps || []).map((s) =>
+          `<div class="step ${s.ok ? 'ok' : 'bad'}">&gt; ${esc(s.tool)} ${esc(JSON.stringify(s.args).slice(0, 90))}<br>${esc((s.output || '').slice(0, 180))}</div>`
+        ).join('');
+
+        return `<div class="task ${ui.closedTasks.has(t.id) ? '' : 'open'}" data-id="${t.id}" style="--dept:${dep.color}">
+          <div class="task-title">${esc(t.title)}</div>
+          <div class="task-meta">
+            <span class="status ${t.status}">${esc(t.status.replace('_', ' '))}</span>
+            <span>${esc(deptName(t.department))}</span>
+            <span>• ${esc(who?.name || '?')}</span>
+            <span>• ${fmtTime(t.createdAt)}</span>
+            ${t.parentId ? '<span>• sub-tugas</span>' : ''}
+          </div>
+          <div class="task-detail">
+            ${t.description ? `<p>${esc(t.description)}</p>` : ''}
+            ${steps || ''}
+            ${(t.missingTools || []).length ? `<p class="tool-request">⚠ <b>Tool dibutuhkan (belum tersedia):</b><br>${t.missingTools.map((m) => `${esc(m.name)} — ${esc(m.reason)}`).join('<br>')}</p>` : ''}
+            ${t.review ? `<p><b>QA (${esc(ui.state.agents.find((a) => a.id === t.review.reviewer)?.name || t.review.reviewer)}):</b> ${esc(t.review.note)}</p>` : ''}
+            ${t.result ? `<p><b>Hasil:</b><br>${renderRich(t.result)}</p>` : ''}
+            ${t.status === 'done' && t.result ? `<button class="btn tiny result-view" data-id="${t.id}">📄 Buka hasil lengkap</button>` : ''}
+            ${['failed', 'queued'].includes(t.status) ? `<button class="btn tiny ghost retry" data-id="${t.id}">↻ Jalankan ulang</button>` : ''}
+            ${['done', 'failed'].includes(t.status) ? `<button class="btn tiny ghost revise" data-id="${t.id}">✎ Revisi</button>` : ''}
+            <button class="btn tiny ghost task-delete" data-id="${t.id}">🗑 Hapus tugas</button>
+          </div>
+        </div>`;
+      }).join('');
+
+      return `<div class="task-folder ${open ? 'open' : ''}" data-folder="${esc(k)}" style="--dept:${depColor}">
+        <div class="folder-head"><span class="folder-caret">${open ? '▾' : '▸'}</span><span class="folder-icon">${f.icon}</span><b>${esc(f.label)}</b><span class="count">${items.length}</span></div>
+        <div class="folder-body">${body}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderProgress() {
+    const el = $('#progress-list');
+    const card = $('#progress-card');
+    if (!el || !card || !ui.state) return;
+
+    const aktif = ui.state.tasks.filter((t) => ['queued', 'in_progress', 'review'].includes(t.status));
+    const n = (status) => aktif.filter((t) => t.status === status).length;
+
+    card.innerHTML = `<h3>Progres Kerja</h3>
+      <div class="progress-summary">
+        <span><b>${n('queued')}</b> antre</span>
+        <span><b>${n('in_progress')}</b> kerja</span>
+        <span><b>${n('review')}</b> QA</span>
+        <span><b>${ui.state.tasks.filter((t) => t.status === 'done').length}</b> selesai</span>
+      </div>
+      <p class="hint">${ui.state.settings.workHours
+        ? '🕘 Jam kerja aktif — agen duduk di meja masing-masing.'
+        : 'Mode bebas — agen kembali ke area tunggu setelah selesai.'}</p>`;
+
+    el.innerHTML = ui.state.agents.map((a) => {
+      const d = ui.state.departments[a.department] || { color: '#64748b' };
+      const t = aktif.find((x) => x.assignedTo === a.id);
+      const statusText = { idle: 'Idle', walking: 'Jalan', working: 'Kerja', chatting: 'Chat' }[a.status] || a.status;
+      let pct = 0;
+      let elapsed = '';
+
+      if (t) {
+        if (t.status === 'queued') pct = 15;
+        else if (t.status === 'in_progress') {
+          const ms = Math.max(0, Date.now() - (t.startedAt || Date.now()));
+          pct = Math.min(84, 20 + Math.floor(ms / 250) + (t.steps || []).length * 3);
+          elapsed = ` • ${Math.floor(ms / 1000)}s`;
+        } else if (t.status === 'review') pct = 88;
+        else if (t.status === 'done') pct = 100;
+      }
+
+      const steps = (t?.steps || []).length;
+      const needs = ((t && t.missingTools) || a.missingTools || []);
+
+      return `<div class="progress-row" data-agent="${a.id}" style="--dept:${d.color}">
+        <div class="progress-top">
+          <span class="state-dot ${a.status}"></span><b>${esc(a.name)}</b>
+          <span class="muted small">${esc(d.label)}</span>
+          <span class="progress-status">${esc(statusText)}</span>
+        </div>
+        <div class="progress-task">${t ? esc(t.title) + (t.status === 'review' ? ' • QA' : '') + elapsed : '— tidak ada tugas aktif —'}</div>
+        ${t ? `<div class="pbar"><i style="width:${pct}%;background:${d.color}"></i></div>` : ''}
+        <div class="progress-thought">“${esc(a.thought || '—')}”${steps ? ` • ${steps} tool` : ''}</div>
+        ${needs.length ? `<div class="progress-need">⚠ butuh tool: ${esc(needs.map((m) => m.name).join(', '))}</div>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  function renderRich(text) {
+    let html = esc(text);
+    html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, url) => {
+      const u = String(url).trim();
+      if (/^https?:\/\//i.test(u)) return ''; // gambar luar tidak dipercaya
+      return `<img class="result-image" alt="${alt}" src="/api/workspace-file?path=${encodeURIComponent(u)}" />`;
+    });
+    return html.replace(/\n/g, '<br>');
+  }
+
+  function resultText(t) {
+    if (!t) return '';
+    const who = ui.state.agents.find((a) => a.id === t.assignedTo);
+    const qa = t.review
+      ? `\n\n---\nQA (${ui.state.agents.find((a) => a.id === t.review.reviewer)?.name || t.review.reviewer}): ${t.review.note}`
+      : '';
+    const steps = (t.steps || []).length
+      ? `\n\nLangkah tool (${t.steps.length}):\n` + t.steps.map((s, i) => `${i + 1}. ${s.tool} ${JSON.stringify(s.args || {})} — ${s.ok ? 'OK' : 'GAGAL'}\n   ${String(s.output || '').replace(/!\[[^\]]*\]\(([^)]+)\)/g, '$1').slice(0, 400)}`).join('\n')
+      : '';
+    return `# ${t.title}\n\nDepartemen: ${deptName(t.department)}\nAgen: ${who?.name || '?'} • Selesai: ${fmtTime(t.completedAt || t.createdAt)}\n\n${t.result || '(belum ada hasil)'}${steps}${qa}\n`;
+  }
+
+  function renderResults() {
+    const el = $('#result-list');
+    if (!el || !ui.state) return;
+    const done = ui.state.tasks.filter((t) => t.status === 'done' && t.result);
+    $('#result-count').textContent = done.length;
+    if (!done.length) {
+      el.innerHTML = '<div class="empty">Belum ada hasil selesai. Hasil tugas muncul di sini otomatis.</div>';
+      return;
+    }
+    el.innerHTML = done.map((t) => {
+      const dep = ui.state.departments[t.department] || { color: '#64748b' };
+      const who = ui.state.agents.find((a) => a.id === t.assignedTo);
+      return `<div class="result-card" data-id="${t.id}" style="--dept:${dep.color}">
+        <div class="result-head">
+          <b>${esc(t.title)}</b>
+          <span class="muted">${esc(deptName(t.department))} • ${esc(who?.name || '?')} • ${fmtTime(t.completedAt || t.createdAt)}</span>
+          <button class="btn tiny ghost result-view" data-id="${t.id}">📄 Buka</button>
+          <button class="btn tiny ghost result-copy" data-id="${t.id}">Salin</button>
+          <button class="btn tiny ghost result-download" data-id="${t.id}">Unduh</button>
+          <button class="btn tiny ghost result-revise" data-id="${t.id}">✎ Revisi</button>
+        </div>
+        <div class="result-body">${renderRich(t.result)}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function openResult(id) {
+    const t = ui.state?.tasks.find((x) => x.id === id);
+    if (!t || !$('#result-modal')) return;
+    ui.currentResultId = id;
+    $('#result-modal-title').textContent = `${t.title} — Hasil Kerja`;
+    $('#result-modal-body').innerHTML = renderRich(resultText(t));
+    $('#result-modal').hidden = false;
+  }
+
+  function closeResult() {
+    const m = $('#result-modal');
+    if (m) m.hidden = true;
+    ui.currentResultId = null;
+  }
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch { /* ignore */ }
+      ta.remove();
+      return ok;
+    }
+  }
+
+  function safeName(s) {
+    return String(s || 'hasil').replace(/[^a-z0-9\-_]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'hasil';
+  }
+
+  function downloadText(filename, text) {
+    const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename.endsWith('.md') ? filename : filename + '.md';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  function skillsForAgent(agent) {
+    const skills = Array.isArray(ui.state.skills) ? ui.state.skills : [];
+    return skills.filter((sk) => sk && sk.enabled !== false && (
+      (Array.isArray(sk.departments) && sk.departments.includes(agent.department)) ||
+      (Array.isArray(sk.agents) && sk.agents.includes(agent.id))
+    ));
+  }
+
+  function renderSkills() {
+    const el = $('#skills-list');
+    const count = $('#skill-count');
+    if (!el || !ui.state) return;
+    const skills = Array.isArray(ui.state.skills) ? ui.state.skills : [];
+    if (count) count.textContent = skills.length;
+    if (!skills.length) {
+      el.innerHTML = '<div class="empty">Belum ada skill. Tambahkan skill per profesi.</div>';
+      return;
+    }
+    el.innerHTML = skills.map((sk) => {
+      const depts = (sk.departments || []).map((d) => deptName(d)).join(', ') || '—';
+      const agents = (sk.agents || []).map((id) => ui.state.agents.find((a) => a.id === id)?.name || id).join(', ') || '—';
+      const status = sk.enabled === false ? '<span class="muted">(nonaktif)</span>' : '<span style="color:#4ade80">(aktif)</span>';
+      return `<div class="skill-card ${sk.enabled === false ? 'off' : ''}" data-skill="${esc(sk.id)}">
+        <div class="skill-head"><b>${esc(sk.name)}</b> ${status}</div>
+        ${sk.description ? `<div class="skill-desc">${esc(sk.description)}</div>` : ''}
+        <div class="skill-meta">Profesi: ${esc(depts)} • Agen: ${esc(agents)}</div>
+        <div class="skill-content">${esc((sk.content || '').slice(0, 220))}${(sk.content || '').length > 220 ? '…' : ''}</div>
+        <div class="skill-actions">
+          <button class="btn tiny ghost skill-toggle" data-id="${esc(sk.id)}">${sk.enabled === false ? 'Aktifkan' : 'Nonaktifkan'}</button>
+          <button class="btn tiny ghost skill-edit" data-id="${esc(sk.id)}">Edit</button>
+          <button class="btn tiny ghost skill-assign" data-id="${esc(sk.id)}">Assign</button>
+          <button class="btn tiny ghost skill-delete" data-id="${esc(sk.id)}">Hapus</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderTeam() {
+    const active = document.activeElement;
+    const focusId = active?.dataset?.modelFor;
+    const focusValue = active?.value;
+    const models = window.__ollamaModels || [];
+    const globalModel = ui.state.settings.model;
+
+    $('#team-grid').innerHTML = ui.state.agents.map((a) => {
+      const d = ui.state.departments[a.department] || { color: '#64748b' };
+      const options = [`<option value="">Auto (${esc(globalModel)})</option>`]
+        .concat(models.map((m) => `<option value="${esc(m)}" ${a.model === m ? 'selected' : ''}>${esc(m)}</option>`)).join('');
+      const sk = skillsForAgent(a);
+      const skLine = sk.length ? `🧩 Skill: ${esc(sk.map((x) => x.name).join(', '))}` : '🧩 Skill: —';
+      return `<div class="agent-card" data-agent="${a.id}" style="--dept:${d.color}">
+        <div class="name"><span class="state-dot ${a.status}"></span>${esc(a.name)}</div>
+        <div class="role">${esc(a.role)}<br><span style="color:${d.color}">${esc(d.label)}</span></div>
+        <select class="agent-model" data-model-for="${a.id}" title="Model AI untuk ${esc(a.name)}">${options}</select>
+        <div class="thought">“${esc(a.thought || '—')}”</div>
+        <div class="stats">✓ ${a.stats.tasksDone} tugas • 🔧 ${a.stats.toolsUsed} tool • 💬 ${a.stats.messages} pesan • 🧠 ${a.memory.length} memori</div>
+        <div class="stats">${skLine}</div>
+        <button class="btn tiny ghost skin-btn" data-skin-for="${a.id}">✎ Design bentuk</button>
+      </div>`;
+    }).join('');
+
+    if (focusId) {
+      const again = document.querySelector(`.agent-model[data-model-for="${focusId}"]`);
+      if (again) { again.value = focusValue; again.focus(); }
+    }
+    renderSkills();
+  }
+
+  function renderChatPanel(kind) {
+    const sel = $('#' + kind + '-agent');
+    if (!sel) return;
+    const selected = sel.value || ui.currentChatAgent;
+    if (sel.dataset.filled !== '1' || sel.options.length !== ui.state.agents.length) {
+      sel.innerHTML = ui.state.agents.map((a) => `<option value="${a.id}">${esc(a.name)} — ${esc(deptName(a.department))}</option>`).join('');
+      sel.dataset.filled = '1';
+      sel.value = selected;
+    }
+    const agent = ui.state.agents.find((a) => a.id === sel.value) || ui.state.agents[0];
+    if (!agent) return;
+
+    const role = $('#' + kind + '-role');
+    if (role) role.textContent = agent.role;
+
+    const log = $('#' + kind + '-log');
+    const msgs = ui.state.messages.filter((m) => !m.agentId || m.agentId === agent.id || m.kind === 'system');
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 90;
+    const sig = agent.id + ':' + msgs.length;
+
+    if (log.dataset.sig !== sig) {
+      log.innerHTML = msgs.map((m) => {
+        const speaker = ui.state.agents.find((a) => a.id === m.agentId || a.name === m.from);
+        const from = m.from === 'user' ? 'Anda' : (speaker?.name || m.from);
+        const color = speaker?.color || (m.kind === 'meeting' ? '#a78bfa' : '#f5c451');
+        const cls = m.kind === 'system' ? 'system' : (m.kind === 'meeting' ? 'meeting' : (m.from === 'user' ? 'user' : 'agent'));
+        const roundTag = m.round ? `<span class="round-tag">putaran ${m.round}</span> ` : '';
+        return `<div class="bubble ${cls}" style="--dept:${color}"><span class="who">${roundTag}${esc(from)} • ${fmtTime(m.ts)}</span>${esc(m.text)}</div>`;
+      }).join('');
+      log.dataset.sig = sig;
+      if (atBottom) log.scrollTop = log.scrollHeight;
+    }
+  }
+
+  function renderLeader() {
+    const el = $('#leader-card');
+    if (!el || !ui.state) return;
+    const nova = ui.state.agents.find((a) => a.id === 'nova') || ui.state.agents[0];
+    if (!nova) return;
+    el.innerHTML = `
+      <div class="leader-top">
+        <div class="avatar">${esc(nova.name[0])}</div>
+        <div>
+          <div class="leader-name">${esc(nova.name)} • Penanggung Jawab Umum</div>
+          <div class="leader-role">${esc(nova.role)} — ${esc(deptName(nova.department))}</div>
+        </div>
+      </div>
+      <div class="leader-note">Semua tugas masuk di-routing oleh Nova. Echo membantu menjadwalkan. Status saat ini: ${esc(nova.status)}.</div>
+      <button class="btn tiny ghost" id="leader-chat">Chat dengan Nova →</button>`;
+  }
+
+  function renderChat() {
+    const chatSel = $('#chat-agent');
+    const directSel = $('#direct-agent');
+    if (chatSel) chatSel.value = ui.currentChatAgent;
+    if (directSel) directSel.value = ui.currentChatAgent;
+    renderChatPanel('chat');
+    renderChatPanel('direct');
+    renderLeader();
+  }
+
+  function syncSettings() {
+    const s = ui.state.settings;
+    if (!s) return;
+    const set = (id, val) => { const el = $(id); if (el && document.activeElement !== el) el.value = val ?? ''; };
+    const check = (id, val) => { const el = $(id); if (el) el.checked = !!val; };
+
+    set('#set-provider', s.llmProvider || 'ollama');
+    set('#set-model', s.model);
+    set('#set-url', s.ollamaUrl);
+    set('#set-apikey', s.llmApiKey || '');
+    set('#set-thread', s.numThread ?? 0);
+    set('#set-gpu', s.numGpu ?? -1);
+    set('#set-ctx', s.numCtx ?? 4096);
+    set('#set-fallback-models', Array.isArray(s.fallbackModels) ? s.fallbackModels.join(', ') : (s.fallbackModels || ''));
+    set('#set-retry', s.llmMaxRetries ?? 3);
+    set('#set-interval', s.llmMinIntervalMs ?? 300);
+    set('#set-rounds', s.maxToolRounds);
+    set('#set-tick', s.tickMs);
+    check('#set-autorun', s.autoRun);
+    check('#set-read', s.allowRead);
+    check('#set-write', s.allowWrite);
+    check('#set-shell', s.allowShell);
+    check('#set-network', s.allowNetwork);
+  }
+
+  /* ============================ Status & Events =========================== */
+  async function loadStatus() {
+    const info = await API.get('/api/status');
+    window.__ollamaOk = !!(info.ollama && info.ollama.ok);
+    const models = info.ollama?.models || [];
+    window.__ollamaModels = models;
+
+    const dl = $('#model-list');
+    if (dl) dl.innerHTML = models.map((m) => `<option value="${esc(m)}"></option>`).join('');
+
+    const sel = $('#set-model');
+    const current = sel?.value || ui.state?.settings.model;
+    if (sel && !sel.value && current) sel.value = current;
+    renderStatus();
+  }
+
+  function connect() {
+    const es = new EventSource('/api/events');
+    es.addEventListener('state', (e) => { try { setState(JSON.parse(e.data)); } catch { /* ignore */ } });
+    es.addEventListener('tick', (e) => { try { patchAgents(JSON.parse(e.data).agents); } catch { /* ignore */ } });
+    es.addEventListener('hello', loadStatus);
+
+    es.onerror = () => {
+      es.close();
+      if (ui.pollTimer) return;
+      // Fallback harus memuat state penuh (tugas + chat + aktivitas), bukan hanya posisi agen.
+      ui.pollTimer = setInterval(() => {
+        API.get('/api/state').then((s) => {
+          if (!s?.agents) return;
+          setState(s);
+        }).catch(() => {});
+      }, 1000);
+    };
+  }
+
+  /* ============================== File Browser ============================ */
+  async function loadFiles(p) {
+    ui.filePath = p;
+    ui.selectedFile = null;
+    const del = $('#file-delete');
+    if (del) del.disabled = true;
+    const res = await API.get('/api/files?path=' + encodeURIComponent(p));
+    $('#file-path').textContent = res.path || '.';
+    $('#file-list').innerHTML = res.ok
+      ? (res.items.length ? res.items.map((i) => {
+        const child = (p === '.' ? '' : p + '/') + i.name;
+        return `<div class="file-row" data-name="${esc(i.name)}" data-dir="${i.dir}" data-path="${esc(child)}"><span class="ic">${i.dir ? '📁' : '📄'}</span><span class="nm">${esc(i.name)}</span><button class="row-del" data-del="${esc(child)}" data-dir="${i.dir}" title="Hapus file/folder ini">🗑</button></div>`;
+      }).join('') : '<div class="empty">Folder kosong</div>')
+      : `<div class="empty">${esc(res.error)}</div>`;
+  }
+
+  async function loadDockFiles(p) {
+    ui.dockFilePath = p;
+    const res = await API.get('/api/files?path=' + encodeURIComponent(p));
+    $('#file-modal-path').textContent = res.path || '.';
+    $('#file-modal-list').innerHTML = res.ok
+      ? (res.items.length
+        ? res.items.map((i) => {
+          const child = (p === '.' ? '' : p + '/') + i.name;
+          return `<div class="file-row" data-name="${esc(i.name)}" data-dir="${i.dir}" data-path="${esc(child)}"><span class="ic">${i.dir ? '📁' : '📄'}</span><span class="nm">${esc(i.name)}</span><button class="row-del" data-del="${esc(child)}" data-dir="${i.dir}" title="Hapus file/folder ini">🗑</button></div>`;
+        }).join('')
+        : '<div class="empty">Folder kosong</div>')
+      : `<div class="empty">${esc(res.error)}</div>`;
+    ui.dockSelected = null;
+    $('#file-modal-download').disabled = true;
+    $('#file-modal-delete').disabled = true;
+    $('#file-modal-preview').innerHTML = '<p class="hint">Pilih file untuk melihat isinya.</p>';
+  }
+
+  async function previewDockFile(row) {
+    ui.dockSelected = row.dataset.path;
+    $$('#file-modal-list .file-row').forEach((el) => el.classList.toggle('selected', el === row));
+    $('#file-modal-download').disabled = false;
+    $('#file-modal-delete').disabled = false;
+
+    if (row.dataset.dir === 'true') {
+      await loadDockFiles(ui.dockSelected);
+      return;
+    }
+
+    const preview = $('#file-modal-preview');
+    const ext = (row.dataset.name.split('.').pop() || '').toLowerCase();
+    if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
+      preview.innerHTML = `<img src="/api/workspace-file?path=${encodeURIComponent(ui.dockSelected)}" alt="${esc(row.dataset.name)}" /><p class="hint">${esc(ui.dockSelected)}</p>`;
+      return;
+    }
+
+    const res = await API.get('/api/file-content?path=' + encodeURIComponent(ui.dockSelected));
+    preview.textContent = res.ok
+      ? `${ui.dockSelected} • ${(res.size / 1024).toFixed(1)} KB\n\n${res.text}`
+      : `Gagal membuka: ${res.error}`;
+  }
+
+  async function openFileAt(rel) {
+    $('#file-modal').hidden = false;
+    const parts = rel.split(/[\\/]/);
+    parts.pop();
+    await loadDockFiles(parts.join('/') || '.');
+    const row = Array.from($$('#file-modal-list .file-row')).find((el) => el.dataset.path === rel);
+    if (row) await previewDockFile(row);
+  }
+
+  async function createFolder(base) {
+    const name = prompt('Nama folder baru:');
+    if (!name || !name.trim()) return false;
+    const rel = ((base === '.' ? '' : base + '/') + name.trim().replace(/\\/g, '/')).replace(/^\/+/, '');
+    const res = await API.post('/api/files/mkdir', { path: rel });
+    if (!res.ok) { alert('Gagal membuat folder: ' + res.error); return false; }
+    return true;
+  }
+
+  async function deletePath(rel, isDir) {
+    if (!rel) return false;
+    if (!confirm(`Hapus "${rel}" dari workspace?\n\nIni akan menghapus file/folder sungguhan dari komputer Anda. Hanya file di dalam workspace yang bisa dihapus.`)) return false;
+    if (isDir && !confirm('Folder ini dan SELURUH isinya akan dihapus. Lanjutkan?')) return false;
+    const res = await API.post('/api/files/delete', { path: rel });
+    if (!res.ok) { alert('Gagal menghapus: ' + res.error); return false; }
+    return true;
+  }
+
+  /* ============================== Skin Modal ============================== */
+  function openSkin(agentId) {
+    const a = agentById(agentId);
+    if (!a) return;
+    const sel = $('#skin-agent');
+    if (sel.dataset.filled !== '1' || sel.options.length !== ui.state.agents.length) {
+      sel.innerHTML = ui.state.agents.map((x) => `<option value="${x.id}">${esc(x.name)} — ${esc(deptName(x.department))}</option>`).join('');
+      sel.dataset.filled = '1';
+    }
+    sel.value = agentId;
+    const sk = ui.agentSkins[agentId] || {};
+    $('#skin-shape').value = sk.shape || 'human';
+    $('#skin-color').value = sk.color || a.color || '#4ade80';
+    $('#skin-accessory').value = sk.accessory || 'none';
+    $('#skin-scale').value = Math.round((sk.scale || 1) * 100);
+    $('#skin-scale-label').textContent = `${Math.round((sk.scale || 1) * 100)}%`;
+    $('#skin-modal').hidden = false;
+  }
+
+  function syncSkinForm() {
+    const id = $('#skin-agent').value;
+    if (!id) return;
+    const pct = Number($('#skin-scale').value);
+    ui.agentSkins[id] = {
+      shape: $('#skin-shape').value,
+      color: $('#skin-color').value,
+      accessory: $('#skin-accessory').value,
+      scale: pct / 100,
+    };
+    $('#skin-scale-label').textContent = `${pct}%`;
+    saveSkins();
+  }
+
+  /* ============================== UI Helpers ============================== */
+  function switchTab(name) {
+    $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+    $$('.tab-content').forEach((c) => c.classList.toggle('active', c.id === 'tab-' + name));
+    if (name === 'files') loadFiles('.');
+  }
+
+  function toggleChat(force) {
+    ui.chatCollapsed = typeof force === 'boolean' ? force : !ui.chatCollapsed;
+    localStorage.setItem('ao.chatCollapsed', ui.chatCollapsed ? '1' : '0');
+    applyChatCollapsed();
+  }
+
+  function selectedRounds() {
+    const v = $('#meeting-rounds').value;
+    return v === '0' ? 0 : (Number(v) || 2);
+  }
+
+  function parseListInput(s) {
+    return String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
+  }
+
+  /* =============================== Bindings =============================== */
+  function bind() {
+    // Tabs & layout toggles
+    $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+    $('#btn-chat-toggle').addEventListener('click', () => toggleChat());
+    $('#btn-chat-close').addEventListener('click', () => toggleChat(true));
+
+    // File dock modal
+    $('#btn-file-dock').addEventListener('click', () => {
+      $('#file-modal').hidden = false;
+      loadDockFiles('.');
+    });
+    $('#file-modal-close').addEventListener('click', () => { $('#file-modal').hidden = true; });
+    $('#file-modal-up').addEventListener('click', () => {
+      const parts = ui.dockFilePath.split(/[\\/]/).filter(Boolean);
+      parts.pop();
+      loadDockFiles(parts.join('/') || '.');
+    });
+    $('#file-modal-mkdir').addEventListener('click', async () => {
+      if (await createFolder(ui.dockFilePath)) await loadDockFiles(ui.dockFilePath);
+    });
+    $('#file-modal-delete').addEventListener('click', async () => {
+      if (!ui.dockSelected) return;
+      const row = Array.from($$('#file-modal-list .file-row')).find((el) => el.dataset.path === ui.dockSelected);
+      if (await deletePath(ui.dockSelected, row?.dataset.dir === 'true')) await loadDockFiles(ui.dockFilePath);
+    });
+    $('#file-modal-list').addEventListener('click', async (e) => {
+      const del = e.target.closest('[data-del]');
+      if (del) {
+        e.stopPropagation();
+        if (await deletePath(del.dataset.del, del.dataset.dir === 'true')) await loadDockFiles(ui.dockFilePath);
+        return;
+      }
+      const row = e.target.closest('.file-row');
+      if (row) previewDockFile(row);
+    });
+    $('#file-modal-download').addEventListener('click', () => {
+      if (!ui.dockSelected) return;
+      const a = document.createElement('a');
+      a.href = `/api/workspace-file?path=${encodeURIComponent(ui.dockSelected)}&download=1`;
+      a.download = ui.dockSelected.split(/[\\/]/).pop();
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
+    $('#file-modal-tab').addEventListener('click', () => {
+      $('#file-modal').hidden = true;
+      switchTab('files');
+      loadFiles(ui.dockFilePath);
+    });
+
+    // Skin modal
+    ['#skin-shape', '#skin-color', '#skin-accessory', '#skin-scale'].forEach((sel) => {
+      $(sel).addEventListener('input', syncSkinForm);
+      $(sel).addEventListener('change', syncSkinForm);
+    });
+    $('#skin-agent').addEventListener('change', (e) => openSkin(e.target.value));
+    $('#skin-modal-close').addEventListener('click', () => { $('#skin-modal').hidden = true; });
+    $('#skin-reset').addEventListener('click', () => {
+      const id = $('#skin-agent').value;
+      if (!id) return;
+      delete ui.agentSkins[id];
+      saveSkins();
+      const a = agentById(id);
+      $('#skin-color').value = a?.color || '#4ade80';
+      $('#skin-shape').value = 'human';
+      $('#skin-accessory').value = 'none';
+      $('#skin-scale').value = 100;
+      $('#skin-scale-label').textContent = '100%';
+    });
+
+    // Meeting
+    $('#btn-meeting').addEventListener('click', () => {
+      const bar = $('#meeting-bar');
+      bar.hidden = !bar.hidden;
+      if (!bar.hidden) {
+        if (!$('#meeting-topic').value.trim() && ui.state?.meeting?.topic) {
+          $('#meeting-topic').value = ui.state.meeting.topic;
+        }
+        $('#meeting-topic').focus();
+      }
+    });
+    $('#meeting-close').addEventListener('click', () => { $('#meeting-bar').hidden = true; });
+    $('#meeting-end').addEventListener('click', async () => {
+      await API.post('/api/meeting/end', {});
+      $('#meeting-bar').hidden = true;
+    });
+
+    async function startMeeting() {
+      const topic = $('#meeting-topic').value.trim();
+      if (!topic) { alert('Isi judul rapat terlebih dahulu.'); return; }
+      const btn = $('#meeting-start');
+      btn.disabled = true; btn.textContent = '…';
+      const r = await API.post('/api/meeting', {
+        topic,
+        detail: $('#meeting-detail').value.trim(),
+        rounds: selectedRounds(),
+      });
+      btn.disabled = false; btn.textContent = 'Mulai';
+      if (!r.ok) { alert(r.error); return; }
+      $('#meeting-bar').hidden = true;
+      $('#meeting-topic').value = '';
+      $('#meeting-detail').value = '';
+      switchTab('chat');
+      ui.seenMessages.clear();
+    }
+
+    async function continueDiscussion() {
+      const btn = $('#meeting-continue');
+      btn.disabled = true; btn.textContent = '…';
+      const r = await API.post('/api/meeting/continue', {
+        topic: $('#meeting-topic').value.trim(),
+        detail: $('#meeting-detail').value.trim(),
+        rounds: selectedRounds(),
+      });
+      btn.disabled = false; btn.textContent = 'Lanjutkan';
+      if (!r.ok) { alert(r.error); return; }
+      $('#meeting-bar').hidden = true;
+      $('#meeting-detail').value = '';
+      switchTab('chat');
+      ui.seenMessages.clear();
+    }
+
+    $('#meeting-start').addEventListener('click', startMeeting);
+    $('#meeting-continue').addEventListener('click', continueDiscussion);
+    $('#meeting-topic').addEventListener('keydown', (e) => { if (e.key === 'Enter') startMeeting(); });
+
+    // View mode & work hours
+    Office.setMode(ui.viewMode);
+    $('#btn-hd').textContent = `Tampilan: ${ui.viewMode.toUpperCase()}`;
+
+    $('#btn-hd').addEventListener('click', () => {
+      const order = ['3d', 'hd', 'retro'];
+      ui.viewMode = order[(order.indexOf(ui.viewMode) + 1) % order.length];
+      localStorage.setItem('ao.viewMode', ui.viewMode);
+      Office.setMode(ui.viewMode);
+      $('#btn-hd').textContent = `Tampilan: ${ui.viewMode.toUpperCase()}`;
+    });
+
+    $('#btn-workhours').addEventListener('click', async () => {
+      const btn = $('#btn-workhours');
+      btn.disabled = true;
+      await API.post('/api/workhours', { active: !ui.state.settings.workHours });
+      btn.disabled = false;
+    });
+
+    // Progress
+    $('#progress-list').addEventListener('click', (e) => {
+      const row = e.target.closest('.progress-row');
+      if (!row) return;
+      ui.currentChatAgent = row.dataset.agent;
+      localStorage.setItem('ao.chatAgent', ui.currentChatAgent);
+      switchTab('chat');
+      ui.seenMessages.clear();
+      renderChat();
+    });
+
+    setInterval(() => {
+      if ($('#tab-progress')?.classList.contains('active')) renderProgress();
+    }, 1000);
+
+    // Task form & actions
+    $('#task-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector('button[type=submit]');
+      btn.disabled = true; btn.textContent = 'Mengirim…';
+      const r = await API.post('/api/task', {
+        title: $('#task-title').value,
+        description: $('#task-desc').value,
+        department: $('#task-dept').value,
+        priority: $('#task-priority').value,
+      });
+      // Tugas yang dikirim pengguna HARUS berjalan, apa pun status autoRun.
+      if (r.ok && r.task) await API.post(`/api/task/${r.task.id}/run`, {});
+      $('#task-title').value = '';
+      $('#task-desc').value = '';
+      btn.disabled = false; btn.textContent = '➤ Beri Tugas';
+    });
+
+    $('#task-list').addEventListener('click', async (e) => {
+      const view = e.target.closest('.result-view');
+      if (view) { e.stopPropagation(); openResult(view.dataset.id); return; }
+
+      const retry = e.target.closest('.retry');
+      if (retry) {
+        e.stopPropagation();
+        await API.post(`/api/task/${retry.dataset.id}/run`, {});
+        return;
+      }
+
+      const revise = e.target.closest('.revise');
+      if (revise) {
+        e.stopPropagation();
+        const feedback = prompt('Tulis catatan revisi untuk tugas ini (apa yang perlu diperbaiki/diubah):');
+        if (feedback === null) return;
+        if (!feedback.trim()) { alert('Catatan revisi tidak boleh kosong.'); return; }
+        const r = await API.post(`/api/task/${revise.dataset.id}/revise`, { feedback: feedback.trim() });
+        if (!r.ok) alert(r.error || 'Gagal meminta revisi.');
+        return;
+      }
+
+      const del = e.target.closest('.task-delete');
+      if (del) {
+        e.stopPropagation();
+        if (confirm('Hapus tugas ini beserta hasilnya?') !== true) return;
+        await API.del(`/api/task/${del.dataset.id}`);
+        ui.closedTasks.delete(del.dataset.id);
+        return;
+      }
+
+      const head = e.target.closest('.folder-head');
+      if (head) {
+        const folder = head.closest('.task-folder');
+        if (folder) {
+          const k = folder.dataset.folder;
+          if (ui.closedFolders.has(k)) ui.closedFolders.delete(k); else ui.closedFolders.add(k);
+          folder.classList.toggle('open');
+          const caret = folder.querySelector('.folder-caret');
+          if (caret) caret.textContent = folder.classList.contains('open') ? '▾' : '▸';
+        }
+        return;
+      }
+
+      const card = e.target.closest('.task');
+      if (card) {
+        if (ui.closedTasks.has(card.dataset.id)) ui.closedTasks.delete(card.dataset.id);
+        else ui.closedTasks.add(card.dataset.id);
+        card.classList.toggle('open');
+      }
+    });
+
+    // Results
+    $('#result-list').addEventListener('click', async (e) => {
+      const id = e.target.closest('[data-id]')?.dataset.id;
+      if (!id) return;
+      const t = ui.state.tasks.find((x) => x.id === id);
+      if (e.target.closest('.result-view')) {
+        openResult(id);
+      } else if (e.target.closest('.result-copy')) {
+        const ok = await copyText(resultText(t));
+        if (ok) { const b = e.target.closest('button'); b.textContent = '✓ Tersalin'; setTimeout(() => { b.textContent = 'Salin'; }, 1500); }
+      } else if (e.target.closest('.result-download')) {
+        downloadText(safeName(t.title), resultText(t));
+      } else if (e.target.closest('.result-revise')) {
+        const feedback = prompt('Tulis catatan revisi untuk hasil ini:');
+        if (feedback === null) return;
+        if (!feedback.trim()) { alert('Catatan revisi tidak boleh kosong.'); return; }
+        const r = await API.post(`/api/task/${id}/revise`, { feedback: feedback.trim() });
+        if (!r.ok) alert(r.error || 'Gagal meminta revisi.');
+      }
+    });
+
+    $('#result-modal-close')?.addEventListener('click', closeResult);
+    $('#result-modal')?.addEventListener('click', (e) => { if (e.target.id === 'result-modal') closeResult(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && $('#result-modal') && !$('#result-modal').hidden) closeResult();
+    });
+    $('#result-copy')?.addEventListener('click', async () => {
+      const ok = await copyText(resultText(ui.state.tasks.find((x) => x.id === ui.currentResultId)));
+      if (ok) { $('#result-copy').textContent = '✓ Tersalin'; setTimeout(() => { $('#result-copy').textContent = '📋 Salin'; }, 1500); }
+    });
+    $('#result-download')?.addEventListener('click', () => {
+      const t = ui.state.tasks.find((x) => x.id === ui.currentResultId);
+      if (t) downloadText(safeName(t.title), resultText(t));
+    });
+    $('#result-revise')?.addEventListener('click', async () => {
+      if (!ui.currentResultId) return;
+      const feedback = prompt('Tulis catatan revisi untuk tugas ini:');
+      if (feedback === null) return;
+      if (!feedback.trim()) { alert('Catatan revisi tidak boleh kosong.'); return; }
+      const r = await API.post(`/api/task/${ui.currentResultId}/revise`, { feedback: feedback.trim() });
+      if (!r.ok) { alert(r.error || 'Gagal meminta revisi.'); return; }
+      closeResult();
+      switchTab('tasks');
+    });
+    $('#download-all-results')?.addEventListener('click', () => {
+      const done = ui.state.tasks.filter((x) => x.status === 'done' && x.result);
+      if (!done.length) { alert('Belum ada hasil selesai.'); return; }
+      downloadText('semua-hasil-kerja', done.map((t) => `\n\n---\n\n${resultText(t)}`).join(''));
+    });
+
+    $('#clear-tasks').addEventListener('click', async () => {
+      if (confirm('Hapus semua riwayat tugas?')) await API.post('/api/tasks/clear', {});
+    });
+
+    // Chat
+    $('#chat-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('#chat-text');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      const btn = e.target.querySelector('button');
+      btn.disabled = true;
+      await API.post('/api/chat', { agentId: $('#chat-agent').value, message: text });
+      btn.disabled = false;
+    });
+
+    $('#chat-agent').addEventListener('change', (e) => {
+      ui.currentChatAgent = e.target.value;
+      localStorage.setItem('ao.chatAgent', ui.currentChatAgent);
+      renderChat();
+    });
+
+    $('#direct-agent').addEventListener('change', (e) => {
+      ui.currentChatAgent = e.target.value;
+      localStorage.setItem('ao.chatAgent', ui.currentChatAgent);
+      renderChat();
+    });
+
+    $('#direct-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('#direct-text');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      const btn = e.target.querySelector('button');
+      btn.disabled = true;
+      await API.post('/api/chat', { agentId: $('#direct-agent').value, message: text });
+      btn.disabled = false;
+    });
+
+    $('#leader-card').addEventListener('click', (e) => {
+      if (!e.target.closest('#leader-chat')) return;
+      ui.currentChatAgent = 'nova';
+      localStorage.setItem('ao.chatAgent', ui.currentChatAgent);
+      renderChat();
+      if (window.innerWidth <= 1500) switchTab('chat');
+    });
+
+    // Team & skills
+    $('#team-grid').addEventListener('change', async (e) => {
+      const sel = e.target.closest('.agent-model');
+      if (!sel) return;
+      await API.post(`/api/agent/${sel.dataset.modelFor}/model`, { model: sel.value || null });
+    });
+
+    $('#team-grid').addEventListener('click', (e) => {
+      const skinBtn = e.target.closest('[data-skin-for]');
+      if (skinBtn) { openSkin(skinBtn.dataset.skinFor); return; }
+      if (e.target.closest('.agent-model')) return;
+      const card = e.target.closest('.agent-card');
+      if (!card) return;
+      switchTab('chat');
+      $('#chat-agent').value = card.dataset.agent;
+      ui.currentChatAgent = card.dataset.agent;
+      localStorage.setItem('ao.chatAgent', ui.currentChatAgent);
+      ui.seenMessages.clear();
+      renderChat();
+    });
+
+    $('#skill-add')?.addEventListener('click', async () => {
+      const name = prompt('Nama skill (contoh: Godot GDScript):');
+      if (name === null) return;
+      if (!name.trim()) { alert('Nama skill wajib diisi.'); return; }
+      const description = prompt('Deskripsi singkat (opsional):', '') || '';
+      const content = prompt('Isi instruksi/keahlian skill (akan dimasukkan ke prompt agen):', '');
+      if (content === null) return;
+      if (!content.trim()) { alert('Isi skill wajib diisi.'); return; }
+      const depts = prompt('Terapkan ke profesi/departemen (pisahkan koma). Pilihan: brain,engineering,research,design,ops,qa (kosongkan jika hanya per agen):', '') || '';
+      const agents = prompt('Terapkan ke agen tertentu (id, pisahkan koma, opsional. contoh: nova,kai):', '') || '';
+      const r = await API.post('/api/skill', {
+        name: name.trim(),
+        description: description.trim(),
+        content: content.trim(),
+        departments: parseListInput(depts),
+        agents: parseListInput(agents),
+        enabled: true,
+      });
+      if (!r.ok) alert(r.error || 'Gagal menambah skill.');
+    });
+
+    $('#skills-reset')?.addEventListener('click', async () => {
+      if (!confirm('Reset semua skill ke default per profesi? Perubahan skill kustom akan hilang.')) return;
+      const r = await API.post('/api/skills/reset', {});
+      if (!r.ok) alert(r.error || 'Gagal reset skill.');
+    });
+
+    $('#skills-list')?.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-id]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const sk = (ui.state.skills || []).find((x) => x.id === id);
+      if (!sk) return;
+      if (btn.classList.contains('skill-toggle')) {
+        await API.post('/api/skill', { id: sk.id, enabled: sk.enabled === false });
+        return;
+      }
+      if (btn.classList.contains('skill-edit')) {
+        const name = prompt('Nama skill:', sk.name);
+        if (name === null) return;
+        const description = prompt('Deskripsi singkat:', sk.description || '') || '';
+        const content = prompt('Isi instruksi skill:', sk.content || '');
+        if (content === null) return;
+        await API.post('/api/skill', {
+          id: sk.id,
+          name: (name || sk.name).trim(),
+          description: description.trim(),
+          content: content.trim(),
+        });
+        return;
+      }
+      if (btn.classList.contains('skill-assign')) {
+        const depts = prompt('Profesi/departemen (pisahkan koma: brain,engineering,research,design,ops,qa):', (sk.departments || []).join(',')) || '';
+        const agents = prompt('Agen tertentu (id, pisahkan koma, opsional: nova,echo,kai,rin,sage,atlas,pixel,muse,bolt,mira,aegis,lumen):', (sk.agents || []).join(',')) || '';
+        await API.post('/api/skill', {
+          id: sk.id,
+          departments: parseListInput(depts),
+          agents: parseListInput(agents),
+        });
+        return;
+      }
+      if (btn.classList.contains('skill-delete')) {
+        if (!confirm(`Hapus skill "${sk.name}"?`)) return;
+        await API.del(`/api/skill/${encodeURIComponent(sk.id)}`);
+      }
+    });
+
+    // Settings & misc
+    $('#reload-models').addEventListener('click', loadStatus);
+    $('#btn-refresh').addEventListener('click', loadStatus);
+
+    $('#save-engine').addEventListener('click', async () => {
+      await API.post('/api/settings', {
+        llmProvider: $('#set-provider').value,
+        model: $('#set-model').value.trim(),
+        ollamaUrl: $('#set-url').value.trim(),
+        llmApiKey: $('#set-apikey').value.trim(),
+        fallbackModels: ($('#set-fallback-models')?.value || '').trim(),
+        llmMaxRetries: Number($('#set-retry')?.value),
+        llmMinIntervalMs: Number($('#set-interval')?.value),
+        numThread: Number($('#set-thread').value),
+        numGpu: Number($('#set-gpu').value),
+        numCtx: Number($('#set-ctx').value),
+      });
+      await loadStatus();
+      alert('Pengaturan AI disimpan. Jika model utama kena limit/429, sistem akan retry dan mencoba model cadangan (jika diisi). Pastikan URL, API key, dan model sudah benar lalu tes dengan chat/tugas.');
+    });
+
+    $('#save-perms').addEventListener('click', async () => {
+      await API.post('/api/settings', {
+        autoRun: $('#set-autorun').checked,
+        allowRead: $('#set-read').checked,
+        allowWrite: $('#set-write').checked,
+        allowShell: $('#set-shell').checked,
+        allowNetwork: $('#set-network').checked,
+        maxToolRounds: Number($('#set-rounds').value),
+        tickMs: Number($('#set-tick').value),
+      });
+      alert('Izin & otomasi disimpan.');
+    });
+
+    $('#reset-all').addEventListener('click', async () => {
+      if (!confirm('Reset seluruh kantor? Tugas, chat, dan memori akan hilang.')) return;
+      await API.post('/api/reset', {});
+      ui.seenMessages.clear();
+      ui.closedTasks.clear();
+    });
+
+    // Files tab
+    $('#file-up').addEventListener('click', () => {
+      const parts = ui.filePath.split(/[\\/]/).filter(Boolean);
+      parts.pop();
+      loadFiles(parts.join('/') || '.');
+    });
+    $('#file-mkdir').addEventListener('click', async () => {
+      if (await createFolder(ui.filePath)) await loadFiles(ui.filePath);
+    });
+    $('#file-delete').addEventListener('click', async () => {
+      if (!ui.selectedFile) return;
+      const row = Array.from($$('#file-list .file-row')).find((el) => el.dataset.path === ui.selectedFile);
+      if (await deletePath(ui.selectedFile, row?.dataset.dir === 'true')) await loadFiles(ui.filePath);
+    });
+    $('#file-list').addEventListener('click', async (e) => {
+      const del = e.target.closest('[data-del]');
+      if (del) {
+        e.stopPropagation();
+        if (await deletePath(del.dataset.del, del.dataset.dir === 'true')) await loadFiles(ui.filePath);
+        return;
+      }
+      const row = e.target.closest('.file-row');
+      if (!row) return;
+      $$('#file-list .file-row').forEach((el) => el.classList.toggle('selected', el === row));
+      if (row.dataset.dir === 'true') {
+        ui.selectedFile = null;
+        $('#file-delete').disabled = true;
+        loadFiles(row.dataset.path);
+      } else {
+        ui.selectedFile = row.dataset.path;
+        $('#file-delete').disabled = false;
+        openFileAt(row.dataset.path);
+      }
+    });
+  }
+
+  /* ================================ Init ================================== */
+  Office.init($('#office'), (agentId) => {
+    switchTab('chat');
+    $('#chat-agent').value = agentId;
+    ui.currentChatAgent = agentId;
+    localStorage.setItem('ao.chatAgent', ui.currentChatAgent);
+    ui.seenMessages.clear();
+    renderChat();
+  });
+
+  applyChatCollapsed();
+  Office.setSkins(ui.agentSkins);
+  bind();
+
+  API.get('/api/state').then((s) => {
+    setState(s);
+    loadStatus();
+    connect();
+  });
+})();

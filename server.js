@@ -1,0 +1,622 @@
+'use strict';
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const store = require('./lib/store');
+const engine = require('./lib/engine');
+const ollama = require('./lib/ollama');
+const tools = require('./lib/tools');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+/**
+ * AgentOfficeServer — HTTP server, REST API, SSE, dan static file serving.
+ */
+class AgentOfficeServer {
+  constructor(options = {}) {
+    this.port = Number(options.port || process.env.PORT || 3100);
+    this.host = options.host || process.env.HOST || '127.0.0.1';
+    this.publicDir = path.join(store.ROOT, 'public');
+    this.clients = new Set();
+    this.server = null;
+    this._tickTimer = null;
+    this._heartbeatTimer = null;
+  }
+
+  /* ---------------------------- HTTP helpers ---------------------------- */
+  send(res, status, body, type = 'application/json; charset=utf-8', extraHeaders = {}) {
+    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...extraHeaders });
+    res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  }
+
+  sseSend(event, data) {
+    const payload = `event: ${event}\ndata: ${JSON.stringify(data ?? null)}\n\n`;
+    for (const res of this.clients) {
+      try { res.write(payload); } catch { this.clients.delete(res); }
+    }
+  }
+
+  sendState() { this.sseSend('state', this.sanitizeState()); }
+
+  readBody(req, maxBytes = 2_000_000) {
+    return new Promise((resolve, reject) => {
+      let data = '';
+      req.on('data', (chunk) => {
+        data += chunk;
+        if (data.length > maxBytes) { reject(new Error('Body terlalu besar')); req.destroy(); }
+      });
+      req.on('end', () => {
+        if (!data) return resolve({});
+        try { resolve(JSON.parse(data)); } catch { reject(new Error('JSON tidak valid')); }
+      });
+      req.on('error', reject);
+    });
+  }
+
+  ensureApiToken() {
+    const s = store.get().settings || {};
+    if (String(s.apiToken || '').trim()) return s.apiToken;
+    const token = require('node:crypto').randomBytes(24).toString('hex');
+    store.update((st) => { st.settings.apiToken = token; });
+    return token;
+  }
+
+  sanitizeSettings(settings) {
+    const out = { ...(settings || {}) };
+    out.llmApiKeySet = !!String(out.llmApiKey || '').trim();
+    out.llmApiKey = '';
+    out.apiToken = '';
+    return out;
+  }
+
+  sanitizeState(stateObj) {
+    const src = stateObj || store.get();
+    return { ...src, settings: this.sanitizeSettings(src.settings || {}) };
+  }
+
+  isSameOrigin(req) {
+    const host = String(req.headers.host || '').trim().toLowerCase();
+    if (!host) return false;
+    const origin = String(req.headers.origin || '').trim();
+    if (origin) {
+      try { return new URL(origin).host.toLowerCase() === host; } catch { return false; }
+    }
+    const referer = String(req.headers.referer || '').trim();
+    if (referer) {
+      try { return new URL(referer).host.toLowerCase() === host; } catch { return false; }
+    }
+    return false;
+  }
+
+  authorize(req, method) {
+    const m = String(method || req.method || 'GET').toUpperCase();
+    if (['GET', 'HEAD', 'OPTIONS'].includes(m)) return { ok: true };
+    const sameOrigin = this.isSameOrigin(req);
+    const token = String((store.get().settings || {}).apiToken || '').trim();
+    const given = String(req.headers['x-agent-office-token'] || '').trim();
+    if (sameOrigin) {
+      if (token && given && given !== token) return { ok: false, reason: 'Token API lokal tidak valid.' };
+      return { ok: true };
+    }
+    if (token && given && given === token) return { ok: true };
+    return { ok: false, reason: 'Akses ditolak (Origin/Host atau token tidak valid).' };
+  }
+
+  serveStatic(req, res, urlPath) {
+    const rel = decodeURIComponent(urlPath === '/' ? '/index.html' : urlPath);
+    const target = path.resolve(this.publicDir, '.' + rel);
+    if (!target.startsWith(this.publicDir + path.sep) && target !== this.publicDir) {
+      return this.send(res, 403, 'Forbidden', 'text/plain');
+    }
+    fs.readFile(target, (err, buf) => {
+      if (err) return this.send(res, 404, 'Not found', 'text/plain');
+      this.send(res, 200, buf, MIME[path.extname(target).toLowerCase()] || 'application/octet-stream');
+    });
+  }
+
+  /* ---------------------------- API routing ----------------------------- */
+  async handleApi(req, res, url) {
+    const p = url.pathname;
+    const method = req.method;
+
+    if (p === '/api/session' && method === 'GET') {
+      if (!this.isSameOrigin(req)) return this.send(res, 403, { ok: false, error: 'Origin tidak valid' });
+      return this.send(res, 200, { ok: true, token: this.ensureApiToken() });
+    }
+    if (p === '/api/state' && method === 'GET') return this.send(res, 200, this.sanitizeState());
+
+    if (p === '/api/status' && method === 'GET') {
+      const llmStatus = await ollama.status();
+      return this.send(res, 200, {
+        ok: true,
+        uptime: process.uptime(),
+        ollama: llmStatus,
+        model: store.get().settings.model,
+        provider: store.get().settings.llmProvider || 'ollama',
+        agents: store.get().agents.length,
+        tasks: store.get().tasks.length,
+      });
+    }
+
+    if (p === '/api/events' && method === 'GET') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      res.write(`event: hello\ndata: ${JSON.stringify({ ok: true })}\n\n`);
+      this.clients.add(res);
+      req.on('close', () => this.clients.delete(res));
+      return;
+    }
+
+    if (p === '/api/task' && method === 'POST') {
+      const body = await this.readBody(req);
+      try {
+        const task = await engine.createTask(body);
+        return this.send(res, 201, { ok: true, task });
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    let m;
+    if ((m = p.match(/^\/api\/task\/([^/]+)\/run$/)) && method === 'POST') {
+      const task = store.get().tasks.find((t) => t.id === m[1]);
+      if (!task) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      store.update((s) => {
+        const t = s.tasks.find((x) => x.id === m[1]);
+        if (!t) return;
+        if (['done', 'failed', 'review'].includes(t.status)) {
+          t.status = 'queued';
+          t.result = t.result || '';
+          t.completedAt = null;
+          t.review = null;
+          t.reviewStartedAt = null;
+          t.startedAt = null;
+          t.steps = [];
+          t.missingTools = [];
+        } else if (t.status !== 'in_progress') {
+          t.status = 'queued';
+        }
+      });
+      engine.processTask(task.id).catch(() => {});
+      this.sendState();
+      return this.send(res, 200, { ok: true });
+    }
+
+    if ((m = p.match(/^\/api\/task\/([^/]+)\/revise$/)) && method === 'POST') {
+      const body = await this.readBody(req);
+      const feedback = String(body.feedback || '').trim();
+      if (!feedback) return this.send(res, 400, { ok: false, error: 'Catatan revisi wajib diisi.' });
+      let ok = false;
+      store.update((s) => {
+        const t = s.tasks.find((x) => x.id === m[1]);
+        if (!t) return;
+        t.status = 'queued';
+        t.description = `${t.description || ''}\n\n[Permintaan revisi dari pengguna] ${feedback}`.trim();
+        t.result = '';
+        t.review = null;
+        t.completedAt = null;
+        t.reviewStartedAt = null;
+        t.startedAt = null;
+        t.steps = [];
+        t.missingTools = [];
+        t.revisions = 0;
+        t.resumeAfterRestart = false;
+        const a = s.agents.find((x) => x.id === t.assignedTo);
+        if (a) {
+          a.status = 'walking';
+          a.taskId = t.id;
+          a.thought = 'Mengerjakan revisi dari pengguna.';
+          a.target = { ...a.desk };
+        }
+        ok = true;
+      });
+      if (!ok) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      const taskTitle = store.get().tasks.find((x) => x.id === m[1])?.title || m[1];
+      const assignee = store.get().tasks.find((x) => x.id === m[1])?.assignedTo || 'nova';
+      store.activity(`Revisi diminta: "${taskTitle}"`, 'info', assignee);
+      engine.processTask(m[1]).catch(() => {});
+      this.sendState();
+      return this.send(res, 200, { ok: true });
+    }
+
+    if ((m = p.match(/^\/api\/task\/([^/]+)$/)) && method === 'DELETE') {
+      const found = store.update((s) => {
+        const i = s.tasks.findIndex((t) => t.id === m[1]);
+        if (i < 0) return false;
+        s.tasks.splice(i, 1);
+        for (const a of s.agents) if (a.taskId === m[1]) { a.taskId = null; a.status = 'idle'; }
+        return true;
+      });
+      if (!found) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      this.sendState();
+      return this.send(res, 200, { ok: true });
+    }
+
+    if (p === '/api/chat' && method === 'POST') {
+      const body = await this.readBody(req);
+      const text = String(body.message || '').trim();
+      if (!text) return this.send(res, 400, { ok: false, error: 'Pesan kosong' });
+      try {
+        const reply = await engine.chatWithAgent(body.agentId || 'nova', text);
+        return this.send(res, 200, { ok: true, reply });
+      } catch (err) {
+        return this.send(res, 500, { ok: false, error: err.message });
+      }
+    }
+
+    if (p === '/api/settings' && method === 'POST') {
+      const body = await this.readBody(req);
+      store.update((s) => {
+        const allowed = [
+          'model', 'ollamaUrl', 'llmProvider', 'llmApiKey', 'fallbackModels',
+          'llmMaxRetries', 'llmRetryBaseMs', 'llmRetryMaxMs', 'llmMinIntervalMs',
+          'llmMaxConcurrent', 'llmMaxConcurrentPerModel',
+          'numThread', 'numGpu', 'numCtx', 'autoRun', 'allowRead', 'allowWrite',
+          'allowShell', 'allowNetwork', 'workHours', 'maxToolRounds', 'tickMs',
+        ];
+        for (const key of allowed) {
+          if (!(key in body)) continue;
+          if (key === 'fallbackModels') {
+            const v = body[key];
+            s.settings.fallbackModels = typeof v === 'string'
+              ? v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean)
+              : Array.isArray(v) ? v.map((x) => String(x || '').trim()).filter(Boolean) : s.settings.fallbackModels;
+          } else if (key === 'llmApiKey') {
+            const v = String(body[key] ?? '');
+            if (v.trim() && v !== '***' && v !== '[REDACTED]') s.settings.llmApiKey = v;
+          } else {
+            s.settings[key] = body[key];
+          }
+        }
+        // Normalisasi & batas aman
+        if (typeof s.settings.fallbackModels === 'string') {
+          s.settings.fallbackModels = s.settings.fallbackModels.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+        }
+        if (!Array.isArray(s.settings.fallbackModels)) s.settings.fallbackModels = [];
+        s.settings.fallbackModels = s.settings.fallbackModels.map((x) => String(x || '').trim()).filter(Boolean);
+        s.settings.llmMaxRetries = Math.max(0, Math.min(8, Number(s.settings.llmMaxRetries) || 0));
+        s.settings.llmRetryBaseMs = Math.max(250, Math.min(60000, Number(s.settings.llmRetryBaseMs) || 2000));
+        s.settings.llmRetryMaxMs = Math.max(1000, Math.min(120000, Number(s.settings.llmRetryMaxMs) || 30000));
+        s.settings.llmMinIntervalMs = Math.max(0, Math.min(10000, Number(s.settings.llmMinIntervalMs) || 0));
+      });
+      this.sendState();
+      return this.send(res, 200, { ok: true, settings: this.sanitizeSettings(store.get().settings) });
+    }
+
+    if (p === '/api/workhours' && method === 'POST') {
+      const body = await this.readBody(req);
+      const active = body.active !== false;
+      store.update((s) => {
+        s.settings.workHours = active;
+        for (const a of s.agents) {
+          if (active) {
+            const t = s.tasks.find((x) => x.id === a.taskId);
+            a.target = { ...a.desk };
+            a.status = a.taskId ? 'working' : 'idle';
+            a.thought = t ? `Jam kerja: fokus — ${t.title}`.slice(0, 140) : 'Jam kerja: duduk di meja masing-masing.';
+            a.thoughtLockUntil = Date.now() + 20000;
+            a.bubbleUntil = Date.now() + 5000;
+            a.chatUntil = null;
+            a.roamUntil = Date.now() + 20000;
+          } else {
+            a.target = { ...a.home };
+            a.status = 'walking';
+            a.thought = 'Jam kerja selesai, kembali ke area tunggu.';
+            a.thoughtLockUntil = Date.now() + 10000;
+            a.roamUntil = Date.now() + 20000;
+          }
+        }
+      });
+      store.activity(active
+        ? 'Jam kerja dimulai — semua agen duduk di meja masing-masing.'
+        : 'Jam kerja selesai — agen kembali ke area tunggu.', 'info', 'nova');
+      this.sendState();
+      return this.send(res, 200, { ok: true, active });
+    }
+
+    if ((m = p.match(/^\/api\/agent\/([^/]+)\/model$/)) && method === 'POST') {
+      const body = await this.readBody(req);
+      const found = store.update((s) => {
+        const a = s.agents.find((x) => x.id === m[1]);
+        if (!a) return null;
+        a.model = body.model ? String(body.model) : null;
+        return a;
+      });
+      if (!found) return this.send(res, 404, { ok: false, error: 'Agen tidak ditemukan' });
+      this.sendState();
+      return this.send(res, 200, { ok: true, agent: found.id, model: found.model });
+    }
+
+    if (p === '/api/meeting' && method === 'POST') {
+      const body = await this.readBody(req);
+      try {
+        const meeting = await engine.startMeeting(body);
+        return this.send(res, 200, { ok: true, meeting });
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if (p === '/api/meeting/continue' && method === 'POST') {
+      const body = await this.readBody(req);
+      try {
+        const meeting = await engine.continueMeeting(body);
+        return this.send(res, 200, { ok: true, meeting });
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if (p === '/api/meeting/end' && method === 'POST') {
+      // Tandai berhenti lebih dulu: loop diskusi memeriksa flag ini sebelum giliran berikutnya.
+      store.update((s) => {
+        if (!s.meeting) return;
+        s.meeting.status = 'done';
+        s.meeting.aborted = true;
+        s.meeting.completedAt = Date.now();
+        for (const id of s.meeting.participants || []) {
+          const a = s.agents.find((x) => x.id === id);
+          if (a) {
+            a.status = 'walking';
+            a.target = s.settings.workHours ? { ...a.desk } : { ...a.home };
+            a.chatUntil = null;
+          }
+        }
+      });
+      this.sendState();
+      await engine.endSettledDiscussion();
+      try {
+        await engine.generateMeetingMinutes();
+      } catch (err) {
+        console.error('[notulensi]', err);
+      }
+      this.sendState();
+      return this.send(res, 200, { ok: true });
+    }
+
+    if (p === '/api/workspace-file' && method === 'GET') {
+      const rel = url.searchParams.get('path') || '';
+      try {
+        const target = tools.safePath(rel, store.get().settings);
+        const ext = path.extname(target).toLowerCase();
+        const type = MIME[ext] || 'application/octet-stream';
+        const headers = {};
+        if (url.searchParams.get('download') === '1') {
+          headers['Content-Disposition'] = `attachment; filename="${path.basename(target).replace(/"/g, '')}"`;
+        }
+        return this.send(res, 200, fs.readFileSync(target), type, headers);
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if (p === '/api/file-content' && method === 'GET') {
+      const rel = url.searchParams.get('path') || '';
+      try {
+        const target = tools.safePath(rel, store.get().settings);
+        const stat = fs.statSync(target);
+        if (!stat.isFile()) throw new Error('Bukan file.');
+        if (stat.size > 500 * 1024) throw new Error('File terlalu besar untuk pratinjau (maks 500 KB).');
+        const ext = path.extname(target).toLowerCase();
+        const text = fs.readFileSync(target, 'utf8');
+        return this.send(res, 200, { ok: true, path: rel, ext, size: stat.size, text });
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if (p === '/api/files' && method === 'GET') {
+      const rel = url.searchParams.get('path') || '.';
+      try {
+        const target = tools.safePath(rel, store.get().settings);
+        const items = fs.readdirSync(target, { withFileTypes: true }).map((i) => ({
+          name: i.name, dir: i.isDirectory(),
+        }));
+        return this.send(res, 200, { ok: true, path: path.relative(store.get().settings.workspace, target) || '.', items });
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if (p === '/api/files/mkdir' && method === 'POST') {
+      const body = await this.readBody(req);
+      const rel = String(body.path || '').trim();
+      if (!rel) return this.send(res, 400, { ok: false, error: 'Nama folder wajib diisi.' });
+      try {
+        const root = path.resolve(store.get().settings.workspace || store.WORKSPACE);
+        const target = tools.safePath(rel, store.get().settings);
+        if (path.resolve(target) === root) throw new Error('Akar workspace tidak boleh dibuat ulang.');
+        fs.mkdirSync(target, { recursive: true });
+        return this.send(res, 200, { ok: true, path: path.relative(root, target).replace(/\\/g, '/') });
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if (p === '/api/files/delete' && method === 'POST') {
+      const body = await this.readBody(req);
+      const rel = String(body.path || '').trim();
+      if (!rel) return this.send(res, 400, { ok: false, error: 'Path file/folder wajib diisi.' });
+      try {
+        const root = path.resolve(store.get().settings.workspace || store.WORKSPACE);
+        const target = tools.safePath(rel, store.get().settings);
+        if (path.resolve(target) === root) throw new Error('Akar workspace tidak boleh dihapus.');
+        const stat = fs.statSync(target);
+        if (stat.isDirectory()) fs.rmSync(target, { recursive: true, force: true });
+        else fs.unlinkSync(target);
+        return this.send(res, 200, { ok: true, path: rel, deletedDir: stat.isDirectory() });
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if (p === '/api/tasks/clear' && method === 'POST') {
+      store.update((s) => { s.tasks = []; });
+      this.sendState();
+      return this.send(res, 200, { ok: true });
+    }
+
+    // Skills: CRUD & toggle
+    if (p === '/api/skill' && method === 'POST') {
+      const body = await this.readBody(req);
+      const id = String(body.id || '').trim() || store.nextId('skill');
+      const skill = store.update((s) => {
+        if (!Array.isArray(s.skills)) s.skills = [];
+        const i = s.skills.findIndex((x) => x.id === id);
+        const prev = i >= 0 ? s.skills[i] : {};
+        const next = {
+          ...prev,
+          id,
+          name: String(body.name ?? prev.name ?? id).trim().slice(0, 80) || id,
+          description: String(body.description ?? prev.description ?? '').trim().slice(0, 200),
+          content: String(body.content ?? prev.content ?? '').trim().slice(0, 4000),
+          departments: Array.isArray(body.departments) ? body.departments.map(String) : (Array.isArray(prev.departments) ? prev.departments : []),
+          agents: Array.isArray(body.agents) ? body.agents.map(String) : (Array.isArray(prev.agents) ? prev.agents : []),
+          enabled: body.enabled !== undefined ? body.enabled !== false : (prev.enabled !== false),
+        };
+        if (i >= 0) s.skills[i] = next; else s.skills.push(next);
+        return next;
+      });
+      this.sendState();
+      return this.send(res, 200, { ok: true, skill });
+    }
+
+    if ((m = p.match(/^\/api\/skill\/([^/]+)$/)) && method === 'DELETE') {
+      const found = store.update((s) => {
+        if (!Array.isArray(s.skills)) return false;
+        const i = s.skills.findIndex((x) => x.id === m[1]);
+        if (i < 0) return false;
+        s.skills.splice(i, 1);
+        return true;
+      });
+      if (!found) return this.send(res, 404, { ok: false, error: 'Skill tidak ditemukan' });
+      this.sendState();
+      return this.send(res, 200, { ok: true });
+    }
+
+    if (p === '/api/skills/reset' && method === 'POST') {
+      const skills = store.update((s) => {
+        s.skills = store.defaultState().skills;
+        return s.skills;
+      });
+      this.sendState();
+      return this.send(res, 200, { ok: true, skills });
+    }
+
+    if (p === '/api/reset' && method === 'POST') {
+      const fresh = store.defaultState();
+      store.update((s) => {
+        Object.keys(s).forEach((k) => delete s[k]);
+        Object.assign(s, fresh);
+      });
+      store.saveNow();
+      this.sendState();
+      return this.send(res, 200, { ok: true });
+    }
+
+    return this.send(res, 404, { ok: false, error: 'Endpoint tidak ditemukan' });
+  }
+
+  /* ---------------------------- Lifecycle ------------------------------- */
+  attachEngineEvents() {
+    engine.setEmitter((type, payload) => {
+      if (type === 'tick') {
+        this.sseSend('tick', {
+          at: Date.now(),
+          agents: store.get().agents.map((a) => ({
+            id: a.id,
+            pos: a.pos,
+            target: a.target,
+            status: a.status,
+            thought: a.thought,
+            taskId: a.taskId,
+            bubbleUntil: a.bubbleUntil,
+            chatUntil: a.chatUntil,
+          })),
+        });
+        return;
+      }
+      this.sseSend(type, payload);
+      this.sendState();
+    });
+  }
+
+  resumePendingTasks() {
+    setTimeout(() => {
+      for (const t of store.get().tasks.filter((x) => x.resumeAfterRestart)) {
+        engine.processTask(t.id).catch((err) => console.error('[resume]', t.id, err.message));
+      }
+    }, 1800);
+  }
+
+  start() {
+    store.load();
+    this.attachEngineEvents();
+    this.resumePendingTasks();
+
+    this.server = http.createServer(async (req, res) => {
+      try {
+        const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+        if (url.pathname.startsWith('/api/') || url.pathname === '/api') {
+          return await this.handleApi(req, res, url);
+        }
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          return this.send(res, 405, 'Method not allowed', 'text/plain');
+        }
+        return this.serveStatic(req, res, url.pathname);
+      } catch (err) {
+        console.error('[server]', err);
+        if (!res.headersSent) this.send(res, 500, { ok: false, error: err.message });
+      }
+    });
+
+    this._tickTimer = setInterval(() => engine.tick(), 100);
+    this._heartbeatTimer = setInterval(() => {
+      for (const res of this.clients) {
+        try { res.write(': heartbeat\n\n'); } catch { this.clients.delete(res); }
+      }
+    }, 25000);
+
+    this.server.listen(this.port, this.host, () => {
+      console.log('');
+      console.log('  Agent Office siap.');
+      console.log(`  Buka: http://${this.host}:${this.port}`);
+      console.log(`  Workspace: ${store.get().settings.workspace}`);
+      console.log(`  Model: ${store.get().settings.model}`);
+      console.log('');
+    });
+
+    process.on('SIGINT', () => { store.saveNow(); process.exit(0); });
+
+    return this.server;
+  }
+}
+
+if (require.main === module) {
+  const appServer = new AgentOfficeServer();
+  appServer.start();
+}
+
+module.exports = AgentOfficeServer;
+module.exports.AgentOfficeServer = AgentOfficeServer;
+module.exports.createServer = (opts) => new AgentOfficeServer(opts);
+
