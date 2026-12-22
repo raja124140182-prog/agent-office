@@ -9,7 +9,14 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "check": "node --check server.js && node --check lib/store.js && node --check lib/ollama.js && node --check lib/tools.js && node --check lib/engine.js && node --check public/app.js && node --check public/office.js",
-    "test:unit": "node tests/tool-report-test.js && node tests/bigdata-test.js"
+    "test:unit": "node tests/tool-report-test.js && node tests/bigdata-test.js",
+    "test:unit-hardening": "node tests/unit-hardening-test.js",
+    "test:project-intake": "node tests/project-intake-test.js",
+    "test:tool-report": "node tests/tool-report-test.js",
+    "test:audit": "node tests/audit-internal-test.js",
+    "test:all": "node scripts/test-all.js",
+    "scan:staged": "node scripts/scan-staged-secrets.js",
+    "push:safe": "node scripts/safe-push.js"
   },
   "engines": {
     "node": ">=18"

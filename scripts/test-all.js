@@ -1,0 +1,43 @@
+﻿const { spawnSync } = require('child_process');
+const path = require('path');
+
+const tests = [
+  { name: 'syntax-check', cmd: process.execPath, args: ['--check', 'lib/engine.js'], },
+  { name: 'syntax-check-store', cmd: process.execPath, args: ['--check', 'lib/store.js'], },
+  { name: 'syntax-check-tools', cmd: process.execPath, args: ['--check', 'lib/tools.js'], },
+  { name: 'syntax-check-server', cmd: process.execPath, args: ['--check', 'server.js'], },
+  { name: 'unit-hardening', cmd: process.execPath, args: ['tests/unit-hardening-test.js'] },
+  { name: 'project-intake', cmd: process.execPath, args: ['tests/project-intake-test.js'] },
+  { name: 'tool-report', cmd: process.execPath, args: ['tests/tool-report-test.js'] },
+  { name: 'audit-internal', cmd: process.execPath, args: ['tests/audit-internal-test.js'] },
+];
+
+let failed = 0;
+const results = [];
+for (const t of tests) {
+  const started = Date.now();
+  const r = spawnSync(t.cmd, t.args, { cwd: path.join(__dirname, '..'), encoding: 'utf8', env: { ...process.env } });
+  const ms = Date.now() - started;
+  const ok = r.status === 0;
+  if (!ok) failed++;
+  results.push({ name: t.name, ok, ms, code: r.status });
+  const out = (r.stdout || '') + (r.stderr || '');
+  // print compact output: last meaningful lines on failure, or just status on success
+  if (ok) {
+    console.log(`PASS [${t.name}] (${ms}ms)`);
+  } else {
+    console.log(`FAIL [${t.name}] (exit ${r.status}, ${ms}ms)`);
+    const lines = out.trim().split(/\r?\n/);
+    const tail = lines.slice(-25).join('\n');
+    console.log(tail);
+  }
+}
+
+console.log('\n=== RINGKASAN TES ===');
+for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name} (${r.ms}ms)`);
+console.log(`Total: ${results.length}, Lulus: ${results.length - failed}, Gagal: ${failed}`);
+if (failed > 0) {
+  console.error('TES GAGAL - hentikan push.');
+  process.exit(1);
+}
+console.log('SEMUA TES LULUS.');

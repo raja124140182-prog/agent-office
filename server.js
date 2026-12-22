@@ -211,10 +211,18 @@ class AgentOfficeServer {
     if ((m = p.match(/^\/api\/task\/([^/]+)\/run$/)) && method === 'POST') {
       const task = store.get().tasks.find((t) => t.id === m[1]);
       if (!task) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      // Tugas yang masih menunggu dependensi tidak boleh dijalankan paksa.
+      if (task.status === 'blocked' && (task.dependsOnTaskIds || []).length) {
+        engine.refreshBlockedTasks();
+        const now = store.get().tasks.find((x) => x.id === m[1]);
+        if (now && now.status === 'blocked') {
+          return this.send(res, 409, { ok: false, error: now.blockedReason || 'Tugas masih menunggu dependensi selesai.' });
+        }
+      }
       store.update((s) => {
         const t = s.tasks.find((x) => x.id === m[1]);
         if (!t) return;
-        if (['done', 'failed', 'review'].includes(t.status)) {
+        if (['done', 'failed', 'review', 'escalated'].includes(t.status)) {
           t.status = 'queued';
           t.result = t.result || '';
           t.completedAt = null;
@@ -223,6 +231,9 @@ class AgentOfficeServer {
           t.startedAt = null;
           t.steps = [];
           t.missingTools = [];
+          t.revisions = 0;
+          t.qaOffline = false;
+          t.escalatedTo = null;
         } else if (t.status !== 'in_progress') {
           t.status = 'queued';
         }

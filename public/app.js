@@ -263,14 +263,15 @@
           </div>
           <div class="task-detail">
             ${t.description ? `<p>${esc(t.description)}</p>` : ''}
+            ${t.blockedReason ? `<p class=\"tool-request\"><b>Blocked:</b> ${esc(t.blockedReason)}</p>` : ''}
             ${steps || ''}
-            ${(t.missingTools || []).length ? `<p class="tool-request">⚠ <b>Tool dibutuhkan (belum tersedia):</b><br>${t.missingTools.map((m) => `${esc(m.name)} — ${esc(m.reason)}`).join('<br>')}</p>` : ''}
-            ${t.review ? `<p><b>QA (${esc(ui.state.agents.find((a) => a.id === t.review.reviewer)?.name || t.review.reviewer)}):</b> ${esc(t.review.note)}</p>` : ''}
+            ${(t.missingTools || []).length ? `<p class=\"tool-request\"><b>Tool dibutuhkan (belum tersedia):</b><br>${t.missingTools.map((m) => `${esc(m.name)} - ${esc(m.reason)}`).join('<br>')}</p>` : ''}
+            ${t.review ? `<p><b>QA (${esc(ui.state.agents.find((a) => a.id === t.review.reviewer)?.name || t.review.reviewer)}):</b> ${esc(t.review.note)}${t.review.qaOffline ? ' <i>(QA offline)</i>' : ''}</p>` : ''}
             ${t.result ? `<p><b>Hasil:</b><br>${renderRich(t.result)}</p>` : ''}
-            ${t.status === 'done' && t.result ? `<button class="btn tiny result-view" data-id="${t.id}">📄 Buka hasil lengkap</button>` : ''}
-            ${['failed', 'queued'].includes(t.status) ? `<button class="btn tiny ghost retry" data-id="${t.id}">↻ Jalankan ulang</button>` : ''}
-            ${['done', 'failed'].includes(t.status) ? `<button class="btn tiny ghost revise" data-id="${t.id}">✎ Revisi</button>` : ''}
-            <button class="btn tiny ghost task-delete" data-id="${t.id}">🗑 Hapus tugas</button>
+            ${t.status === 'done' && t.result ? `<button class=\"btn tiny result-view\" data-id=\"${t.id}\">Buka hasil lengkap</button>` : ''}
+            ${['failed', 'queued', 'blocked', 'escalated'].includes(t.status) ? `<button class=\"btn tiny ghost retry\" data-id=\"${t.id}\">Jalankan ulang</button>` : ''}
+            ${['done', 'failed', 'escalated'].includes(t.status) ? `<button class=\"btn tiny ghost revise\" data-id=\"${t.id}\">Revisi</button>` : ''}
+            <button class="btn tiny ghost task-delete" data-id="${t.id}">Hapus tugas</button>
           </div>
         </div>`;
       }).join('');
@@ -287,7 +288,7 @@
     const card = $('#progress-card');
     if (!el || !card || !ui.state) return;
 
-    const aktif = ui.state.tasks.filter((t) => ['queued', 'in_progress', 'review'].includes(t.status));
+    const aktif = ui.state.tasks.filter((t) => ['queued', 'in_progress', 'review', 'blocked'].includes(t.status));
     const n = (status) => aktif.filter((t) => t.status === status).length;
 
     card.innerHTML = `<h3>Progres Kerja</h3>
@@ -295,6 +296,7 @@
         <span><b>${n('queued')}</b> antre</span>
         <span><b>${n('in_progress')}</b> kerja</span>
         <span><b>${n('review')}</b> QA</span>
+        <span><b>${ui.state.tasks.filter((t) => t.status === 'blocked').length}</b> blocked</span>
         <span><b>${ui.state.tasks.filter((t) => t.status === 'done').length}</b> selesai</span>
       </div>
       <p class="hint">${ui.state.settings.workHours
