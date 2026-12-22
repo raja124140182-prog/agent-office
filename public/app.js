@@ -96,6 +96,7 @@
     safe('legend', renderLegend);
     safe('ticker', renderTicker);
     safe('tasks', renderTasks);
+    safe('projects', renderProjects);
     safe('results', renderResults);
     safe('progress', renderProgress);
     safe('team', renderTeam);
@@ -184,6 +185,39 @@
 
   function folderLabel(dept) {
     return DIV_FOLDERS.find((f) => f.id === dept) || { id: dept || 'other', label: deptName(dept || 'other'), icon: '📁' };
+  }
+
+  function renderProjects() {
+    const list = $('#project-list');
+    const count = $('#project-count');
+    const projects = Array.isArray(ui.state?.projects) ? ui.state.projects : [];
+    if (count) count.textContent = projects.length;
+    if (!list) return;
+    if (!projects.length) {
+      list.innerHTML = '<div class="empty">Belum ada proyek. Centang "Mode Proyek" saat kirim tugas besar.</div>';
+      return;
+    }
+    list.innerHTML = projects.map((p) => {
+      const status = esc(p.status || 'planning');
+      const plan = esc(String(p.planText || '')).slice(0, 1200);
+      const report = esc(String(p.report || '')).slice(0, 1200);
+      const canConfirm = p.status === 'waiting_confirm';
+      const taskCount = Array.isArray(p.taskIds) ? p.taskIds.length : 0;
+      return `<div class="task" data-project-id="${esc(p.id)}">
+        <div class="task-title">${esc(p.title || 'Proyek')}</div>
+        <div class="task-meta">
+          <span class="status ${status === 'done' ? 'done' : status === 'waiting_confirm' ? 'review' : status === 'planning' ? 'queued' : 'in_progress'}">${status}</span>
+          <span>${taskCount} tugas divisi</span>
+        </div>
+        ${p.planText ? `<details style="margin-top:8px"><summary style="cursor:pointer">Lihat rencana</summary><pre style="white-space:pre-wrap;font-size:11px;margin-top:8px">${plan}${String(p.planText||'').length>1200?'...':''}</pre></details>` : '<div class="task-meta" style="margin-top:8px">Nova sedang menyusun rencana...</div>'}
+        ${p.report ? `<details style="margin-top:8px"><summary style="cursor:pointer">Laporan akhir</summary><pre style="white-space:pre-wrap;font-size:11px;margin-top:8px">${report}${String(p.report||'').length>1200?'...':''}</pre></details>` : ''}
+        ${canConfirm ? `
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+            <button class="btn tiny primary project-confirm" data-id="${esc(p.id)}">Konfirmasi &amp; bagi tugas</button>
+            <button class="btn tiny ghost project-feedback" data-id="${esc(p.id)}">Kirim masukan/revisi</button>
+          </div>` : ''}
+      </div>`;
+    }).join('');
   }
 
   function renderTasks() {
@@ -530,7 +564,11 @@
     set('#set-provider', s.llmProvider || 'ollama');
     set('#set-model', s.model);
     set('#set-url', s.ollamaUrl);
-    set('#set-apikey', s.llmApiKey || '');
+    // Jangan tampilkan secret; hanya status tersimpan.
+    const keyInput = $('#set-apikey');
+    if (keyInput && document.activeElement !== keyInput) keyInput.value = '';
+    const keyStatus = $('#apikey-status');
+    if (keyStatus) keyStatus.textContent = s.llmApiKeySet ? 'Status: API key tersimpan (disembunyikan). Isi field hanya jika ingin mengganti.' : 'Status: belum ada API key tersimpan.';
     set('#set-thread', s.numThread ?? 0);
     set('#set-gpu', s.numGpu ?? -1);
     set('#set-ctx', s.numCtx ?? 4096);
@@ -566,6 +604,7 @@
     const es = new EventSource('/api/events');
     es.addEventListener('state', (e) => { try { setState(JSON.parse(e.data)); } catch { /* ignore */ } });
     es.addEventListener('tick', (e) => { try { patchAgents(JSON.parse(e.data).agents); } catch { /* ignore */ } });
+    es.addEventListener('projects', async () => { try { const st = await API.get('/api/state'); if (st && st.agents) setState(st); } catch { /* ignore */ } });
     es.addEventListener('hello', loadStatus);
 
     es.onerror = () => {
@@ -886,18 +925,43 @@
     $('#task-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = e.target.querySelector('button[type=submit]');
-      btn.disabled = true; btn.textContent = 'Mengirim…';
+      btn.disabled = true; btn.textContent = 'Mengirim...';
+      const isProject = !!$('#task-project-mode')?.checked;
       const r = await API.post('/api/task', {
         title: $('#task-title').value,
         description: $('#task-desc').value,
         department: $('#task-dept').value,
         priority: $('#task-priority').value,
+        mode: isProject ? 'project' : undefined,
       });
-      // Tugas yang dikirim pengguna HARUS berjalan, apa pun status autoRun.
+      // Tugas kecil: jalur langsung. Proyek: Nova rencanakan dulu (tanpa run task).
       if (r.ok && r.task) await API.post(`/api/task/${r.task.id}/run`, {});
+      if (!r.ok) alert(r.error || 'Gagal mengirim.');
       $('#task-title').value = '';
       $('#task-desc').value = '';
-      btn.disabled = false; btn.textContent = '➤ Beri Tugas';
+      if ($('#task-project-mode')) $('#task-project-mode').checked = false;
+      btn.disabled = false; btn.textContent = 'Kirim';
+    });
+
+    $('#project-list')?.addEventListener('click', async (e) => {
+      const confirmBtn = e.target.closest('.project-confirm');
+      if (confirmBtn) {
+        e.preventDefault();
+        confirmBtn.disabled = true;
+        const r = await API.post('/api/project/' + confirmBtn.dataset.id + '/confirm', { confirm: true });
+        if (!r.ok) alert(r.error || 'Gagal konfirmasi proyek.');
+        return;
+      }
+      const fbBtn = e.target.closest('.project-feedback');
+      if (fbBtn) {
+        e.preventDefault();
+        const feedback = prompt('Tulis masukan/revisi untuk rencana proyek ini:');
+        if (feedback === null) return;
+        if (!feedback.trim()) { alert('Masukan tidak boleh kosong.'); return; }
+        const r = await API.post('/api/project/' + fbBtn.dataset.id + '/confirm', { confirm: false, feedback: feedback.trim() });
+        if (!r.ok) alert(r.error || 'Gagal mengirim masukan.');
+        return;
+      }
     });
 
     $('#task-list').addEventListener('click', async (e) => {

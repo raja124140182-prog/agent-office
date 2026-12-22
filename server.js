@@ -133,6 +133,8 @@ class AgentOfficeServer {
   async handleApi(req, res, url) {
     const p = url.pathname;
     const method = req.method;
+    const auth = this.authorize(req, method);
+    if (!auth.ok) return this.send(res, 403, { ok: false, error: auth.reason });
 
     if (p === '/api/session' && method === 'GET') {
       if (!this.isSameOrigin(req)) return this.send(res, 403, { ok: false, error: 'Origin tidak valid' });
@@ -169,11 +171,40 @@ class AgentOfficeServer {
     if (p === '/api/task' && method === 'POST') {
       const body = await this.readBody(req);
       try {
-        const task = await engine.createTask(body);
-        return this.send(res, 201, { ok: true, task });
+        const result = await engine.createTask(body);
+        if (result && result.mode === 'project') {
+          return this.send(res, 201, { ok: true, project: result, mode: 'project' });
+        }
+        return this.send(res, 201, { ok: true, task: result });
       } catch (err) {
         return this.send(res, 400, { ok: false, error: err.message });
       }
+    }
+
+    if (p === '/api/project' && method === 'POST') {
+      const body = await this.readBody(req);
+      try {
+        const project = await engine.createTask({ ...body, mode: 'project' });
+        return this.send(res, 201, { ok: true, project });
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if ((m = p.match(/^\/api\/project\/([^/]+)\/confirm$/)) && method === 'POST') {
+      const body = await this.readBody(req);
+      try {
+        const project = await engine.confirmProject(m[1], body || {});
+        return this.send(res, 200, { ok: true, project });
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if ((m = p.match(/^\/api\/project\/([^/]+)$/)) && method === 'GET') {
+      const project = (store.get().projects || []).find((x) => x.id === m[1]);
+      if (!project) return this.send(res, 404, { ok: false, error: 'Proyek tidak ditemukan' });
+      return this.send(res, 200, { ok: true, project });
     }
 
     let m;

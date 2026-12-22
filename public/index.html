@@ -121,9 +121,18 @@
               </select>
             </label>
           </div>
+          <label class="row" style="align-items:center;gap:8px;margin:8px 0;">
+            <input type="checkbox" id="task-project-mode" style="width:auto" />
+            <span>Mode Proyek (Nova rencanakan dulu, tunggu konfirmasi)</span>
+          </label>
           <button class="btn primary" type="submit">➤ Beri Tugas</button>
           <p class="hint">Brain akan memilih departemen &amp; agen otomatis bila di-auto.</p>
         </form>
+
+        <div class="section-head">
+          <h3>Proyek Nova <span class="count" id="project-count">0</span></h3>
+        </div>
+        <div id="project-list" class="list"></div>
 
         <div class="section-head">
           <h3>Papan Tugas <span class="count" id="task-count">0</span></h3>
@@ -218,7 +227,8 @@
             <input id="set-url" value="http://127.0.0.1:11434" placeholder="http://127.0.0.1:11434 atau http://localhost:20128" />
           </label>
           <label>API Key <span class="muted small">(untuk 9router/API; kosongkan untuk Ollama lokal)</span>
-            <input id="set-apikey" type="password" placeholder="sk-..." autocomplete="off" />
+            <input id="set-apikey" type="password" placeholder="Kosongkan jika tidak diubah" autocomplete="off" />
+            <div id="apikey-status" class="hint" style="margin:6px 0 0"></div>
           </label>
           <p class="hint">Contoh 9router: Provider = OpenAI-compatible, URL = <code>http://localhost:20128</code>, isi API Key dari dashboard 9router, lalu pilih model (mis. <code>oc/deepseek-v4.1-flash-free</code>, <code>oc/big-pickle</code>, atau combo <code>free-stack</code>).</p>
           <div class="row">
