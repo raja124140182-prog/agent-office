@@ -283,6 +283,18 @@
             <input type="number" id="set-tick" min="50" max="200" step="50" value="100" />
           </label>
 
+          <h3>Arsip Tugas</h3>
+          <label class="toggle"><input type="checkbox" id="set-autoarchive" /><span>Arsip otomatis tugas lama (tidak menghapus)</span></label>
+          <div class="row">
+            <label>Arsipkan tugas final setelah (hari)
+              <input type="number" id="set-archive-final-days" min="1" max="365" value="7" />
+            </label>
+            <label>Arsipkan tugas berumur (hari)
+              <input type="number" id="set-archive-age-days" min="7" max="3650" value="30" />
+            </label>
+          </div>
+          <p class="hint">Arsip bukan hapus: tugas dipindahkan dari papan utama, tetap tersimpan, dan bisa dicari/dibuka kembali dari panel <b>Arsip Tugas</b>.</p>
+
           <h3>Izin Agen (akses perangkat)</h3>
           <label class="toggle"><input type="checkbox" id="set-read" /><span>Baca file (read_file)</span></label>
           <label class="toggle"><input type="checkbox" id="set-write" /><span>Tulis file (write_file)</span></label>

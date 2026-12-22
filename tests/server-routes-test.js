@@ -108,6 +108,39 @@ async function main() {
     const run = await request('POST', '/api/task/tidak-ada/run', {});
     assert.equal(run.status, 404, 'task tidak ditemukan harus 404');
 
+    // Rute arsip: daftar arsip aman & tidak menghapus apa pun
+    const archList = await request('GET', '/api/tasks/archive');
+    assert.equal(archList.status, 200, 'GET /api/tasks/archive harus 200');
+    assert.equal(archList.body.ok, true, '/api/tasks/archive ok');
+    assert.ok(Array.isArray(archList.body.items), 'items berupa array');
+    assert.equal(archList.body.items.length, 0, 'arsip awal kosong');
+    const archSearch = await request('GET', '/api/tasks/archive?q=zzz');
+    assert.equal(archSearch.status, 200, 'pencarian arsip 200');
+    assert.equal(archSearch.body.total, 0, 'pencarian arsip tanpa hasil = 0');
+    const archMissing = await request('POST', '/api/task/tidak-ada/archive', { reason: 'manual' });
+    assert.equal(archMissing.status, 404, 'arsip tugas tidak ada harus 404');
+    const unarchMissing = await request('POST', '/api/task/tidak-ada/unarchive', {});
+    assert.equal(unarchMissing.status, 404, 'buka arsip tugas tidak ada harus 404');
+
+    // Settings arsip otomatis dapat diubah & tersimpan
+    const setArchive = await request('POST', '/api/settings', { autoArchive: true, autoArchiveFinalDays: 5, autoArchiveMaxAgeDays: 20 });
+    assert.equal(setArchive.status, 200, 'settings arsip diterima');
+    const stateAfter = await request('GET', '/api/state');
+    assert.equal(stateAfter.body.settings.autoArchiveFinalDays, 5, 'autoArchiveFinalDays tersimpan');
+    assert.equal(stateAfter.body.settings.autoArchiveMaxAgeDays, 20, 'autoArchiveMaxAgeDays tersimpan');
+
+    // Model per tugas tersimpan tanpa mengubah model bawaan agen
+    const agentsBefore = (await request('GET', '/api/state')).body.agents.map((a) => `${a.id}:${a.model}`).join('|');
+    const created = await request('POST', '/api/task', {
+      title: 'Tugas model khusus', description: 'uji model per tugas', department: 'engineering',
+      model: 'oc/deepseek-v4.1-flash-free', _bypassProjectIntake: true, _skipAutoRun: true,
+    });
+    assert.equal(created.status, 201, 'POST /api/task 201');
+    const createdTask = (await request('GET', '/api/state')).body.tasks.find((t) => t.id === created.body.task.id);
+    assert.equal(createdTask.model, 'oc/deepseek-v4.1-flash-free', 'model per tugas tersimpan');
+    const agentsAfter = (await request('GET', '/api/state')).body.agents.map((a) => `${a.id}:${a.model}`).join('|');
+    assert.equal(agentsAfter, agentsBefore, 'mapping model per agen tidak berubah');
+
     console.log('OK  - rute API server berjalan tanpa error (isolated)');
   } finally {
     try { child.kill(); } catch {}

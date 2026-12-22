@@ -218,6 +218,7 @@ async function testRetryEscalatedReopensDependents() {
             dept: 'engineering', goal: 'g', tasks: [
               { id: 'T1', title: 'Tahap Satu', description: 'A', dependsOn: [], doneCriteria: 'ok' },
               { id: 'T2', title: 'Tahap Dua', description: 'B', dependsOn: ['T1'], doneCriteria: 'ok' },
+              { id: 'T3', title: 'Tahap Tiga', description: 'C', dependsOn: ['T2'], doneCriteria: 'ok' },
             ],
           }],
         });
@@ -231,9 +232,11 @@ async function testRetryEscalatedReopensDependents() {
 
     const one = store.get().tasks.find((t) => t.title === 'Tahap Satu');
     const two = store.get().tasks.find((t) => t.title === 'Tahap Dua');
+    const three = store.get().tasks.find((t) => t.title === 'Tahap Tiga');
     assert.equal(two.status, 'blocked', 'Tahap Dua blocked menunggu Tahap Satu');
+    assert.equal(three.status, 'blocked', 'Tahap Tiga blocked menunggu Tahap Dua');
 
-    // Tahap Satu gagal permanen -> Tahap Dua ikut gagal (perilaku lama dipertahankan).
+    // Tahap Satu gagal permanen -> seluruh rantai dependen ikut gagal (perilaku lama dipertahankan).
     store.update((s) => {
       const t = s.tasks.find((x) => x.id === one.id);
       t.status = 'failed';
@@ -242,8 +245,10 @@ async function testRetryEscalatedReopensDependents() {
     });
     engine.refreshBlockedTasks();
     assert.equal(store.get().tasks.find((x) => x.id === two.id).status, 'failed', 'dependen gagal saat pendahulu failed permanen');
+    engine.refreshBlockedTasks();
+    assert.equal(store.get().tasks.find((x) => x.id === three.id).status, 'failed', 'dependen tingkat dua ikut gagal');
 
-    // Pengguna menjalankan ulang pendahulu (mis. via /api/task/:id/run): dependen dibuka kembali.
+    // Pengguna menjalankan ulang pendahulu (mis. via /api/task/:id/run): seluruh rantai dependen dibuka kembali.
     store.update((s) => {
       const t = s.tasks.find((x) => x.id === one.id);
       t.status = 'queued';
@@ -253,9 +258,12 @@ async function testRetryEscalatedReopensDependents() {
     });
     const reopened = engine.reopenDependents(one.id);
     assert.ok(reopened.includes(two.id), 'reopenDependents mengembalikan id dependen yang dibuka');
+    assert.ok(reopened.includes(three.id), 'reopenDependents rekursif membuka dependen tingkat dua');
     const twoReopened = store.get().tasks.find((x) => x.id === two.id);
+    const threeReopened = store.get().tasks.find((x) => x.id === three.id);
     assert.ok(['blocked', 'queued'].includes(twoReopened.status), 'dependen kembali aktif (blocked/queued), aktual=' + twoReopened.status);
     assert.equal(twoReopened.status, 'blocked', 'masih menunggu pendahulu selesai (belum dijalankan)');
+    assert.equal(threeReopened.status, 'blocked', 'dependen tingkat dua menunggu Tahap Dua selesai');
 
     // Pendahulu selesai -> dependen otomatis queued (proyek lanjut tanpa mengulang dari awal).
     store.update((s) => {
@@ -266,6 +274,16 @@ async function testRetryEscalatedReopensDependents() {
     });
     engine.refreshBlockedTasks();
     assert.equal(store.get().tasks.find((x) => x.id === two.id).status, 'queued', 'dependen queued setelah pendahulu selesai');
+    // Tahap Tiga tetap menunggu Tahap Dua sampai Tahap Dua selesai.
+    assert.equal(store.get().tasks.find((x) => x.id === three.id).status, 'blocked', 'Tahap Tiga masih menunggu Tahap Dua');
+    store.update((s) => {
+      const t = s.tasks.find((x) => x.id === two.id);
+      t.status = 'done';
+      t.result = 'ok';
+      t.completedAt = Date.now();
+    });
+    engine.refreshBlockedTasks();
+    assert.equal(store.get().tasks.find((x) => x.id === three.id).status, 'queued', 'rantai lanjut ke Tahap Tiga');
   } finally { cleanupIsolatedStore(dir); }
 }
 

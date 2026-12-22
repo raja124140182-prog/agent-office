@@ -664,6 +664,9 @@
     check('#set-write', s.allowWrite);
     check('#set-shell', s.allowShell);
     check('#set-network', s.allowNetwork);
+    check('#set-autoarchive', s.autoArchive !== false);
+    set('#set-archive-final-days', s.autoArchiveFinalDays ?? 7);
+    set('#set-archive-age-days', s.autoArchiveMaxAgeDays ?? 30);
   }
 
   /* ============================ Status & Events =========================== */
@@ -1395,6 +1398,9 @@
         allowNetwork: $('#set-network').checked,
         maxToolRounds: Number($('#set-rounds').value),
         tickMs: Number($('#set-tick').value),
+        autoArchive: $('#set-autoarchive') ? $('#set-autoarchive').checked : true,
+        autoArchiveFinalDays: Number($('#set-archive-final-days')?.value) || 7,
+        autoArchiveMaxAgeDays: Number($('#set-archive-age-days')?.value) || 30,
       });
       alert('Izin & otomasi disimpan.');
     });
