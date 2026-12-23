@@ -194,6 +194,8 @@
     ui.reportTyping = true;
     textEl.textContent = '';
     $('#report-popup-skip').textContent = 'Lewati teks ▸▸';
+    const nextArrow = $('#report-popup-next');
+    if (nextArrow) nextArrow.hidden = true;
     updateReportQueueBadge();
     ui.reportTypeTimer = setInterval(() => {
       shown = Math.min(full.length, shown + 2);
@@ -208,6 +210,8 @@
     ui.reportTypeTimer = null;
     if (ui.reportShown) $('#report-popup-text').textContent = String(ui.reportShown.text || '');
     ui.reportTyping = false;
+    const nextArrow = $('#report-popup-next');
+    if (nextArrow) nextArrow.hidden = false;
     updateReportQueueBadge();
     if (ui.reportAutoTimer) clearTimeout(ui.reportAutoTimer);
     ui.reportAutoTimer = setTimeout(() => advanceReportPopup(), 7000);

@@ -40,11 +40,12 @@ for (const required of [
 for (const required of [
   'report-popup-room', 'report-popup', 'report-popup-portrait',
   'report-popup-name', 'report-popup-kind', 'report-popup-queue',
-  'report-popup-role', 'report-popup-text', 'report-popup-skip', 'report-popup-close',
+  'report-popup-role', 'report-popup-text', 'report-popup-skip', 'report-popup-close', 'report-popup-next',
 ]) {
   assert.ok(htmlIds.has(required), `ID pop-up laporan hilang: #${required}`);
 }
 assert.match(app, /ao\.reportPopupRoom/, 'pilihan ruangan pop-up harus tersimpan di localStorage');
+assert.match(html, /id="report-popup-portrait" width="288" height="360"/, 'kanvas potret setengah badan harus besar');
 assert.match(html, /id="report-popup-room"[\s\S]{0,200}value="off" selected/, 'pop-up laporan default mati');
 
 // Jam harus diperbarui berkala (setiap detik) dan memakai zona Asia/Jakarta.

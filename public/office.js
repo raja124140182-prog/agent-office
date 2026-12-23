@@ -1,12 +1,12 @@
 /**
- * OfficeCanvas — kantor virtual pixel HD-2D terang siang hari (canvas 2D, tanpa aset eksternal).
+ * OfficeCanvas — kantor virtual pixel HD-2D terang siang hari yang hidup: dinding tinggi, pilar, lampu dinding, god rays jendela, lantai bertekstur, vignette, debu cahaya (canvas 2D, tanpa aset eksternal).
  * Tiap agen punya penampilan khas konsisten per id (LOOKS): rambut, kulit, pakaian, aksesori peran.
  * Agen idle di meja masing-masing. Rute lapor interaktif (murni renderer,
  * dari transisi status tugas nyata di state):
  *  - pekerja selesai  -> jalan ke meja kepala divisinya, bubble laporan, kembali
  *  - kepala divisi selesai -> jalan menemui Nova, bubble, kembali
  *  - mulai bekerja -> jalan ke mejanya (target state)
- * Pop-up laporan gaya dialog RPG: kejadian laporan nyata (tugas selesai/
+ * Dialog laporan gaya game: potret setengah badan besar di kiri kotak dialog gelap transparan; kejadian laporan nyata (tugas selesai/
  * gagal/eskalasi, QA setuju/tolak) diteruskan ke handler UI; UI menyaringnya
  * per ruangan pilihan pengguna dan menggambar potret+ekspresi dari LOOKS.
  * API global: window.Office { init, setState, setMode, setHD, setSkins, fitToView, setReportHandler, drawPortrait }
@@ -304,7 +304,7 @@
   function ensureParticles() {
     if (particles.length) return;
     const rnd = (a, b) => a + Math.random() * (b - a);
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 110; i++) {
       particles.push({ x: rnd(0, W), y: rnd(0, H), r: rnd(0.6, 2), a: rnd(0.04, 0.14), vx: rnd(-4, 4), vy: rnd(-3, 3), hue: Math.random() < 0.6 ? 42 : 205 });
     }
   }
@@ -405,82 +405,183 @@
       const px = (p.x + Math.sin(t * 0.25 + p.y * 0.01) * 10 + W * 10) % W;
       const py = (p.y + Math.cos(t * 0.22 + p.x * 0.01) * 8 + H * 10) % H;
       ctx.beginPath(); ctx.arc(px, py, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = `hsla(${p.hue},90%,62%,${p.a})`; ctx.fill();
+      ctx.fillStyle = `hsla(${p.hue},95%,58%,${p.a + 0.05})`; ctx.fill();
     }
   }
 
-  function drawPlant(x, y) {
-    ellipse(x, y + 8, 11, 4, 'rgba(90,110,140,0.25)');
-    rr(x - 8, y - 2, 16, 13, 3, '#c46a45', '#9a4f30');
-    r(x - 8, y - 2, 16, 3, '#d98a5f');
-    const greens = ['#2e7d32', '#388e3c', '#43a047', '#66bb6a'];
-    [[0, -16, 12], [-8, -11, 8], [8, -12, 9], [-3, -23, 8], [5, -22, 7]].forEach(([dx, dy, rad], i) => {
-      ctx.beginPath(); ctx.arc(x + dx, y + dy, rad, 0, Math.PI * 2);
+  function drawPlant(x, y, time) {
+    const sway = Math.sin((time || 0) / 900 + x * 0.05 + y * 0.03) * 1.6;
+    ellipse(x, y + 10, 13, 4.5, 'rgba(70,90,120,0.30)');
+    rr(x - 9, y - 1, 18, 14, 3, '#b85c38', '#8f4426');
+    r(x - 9, y - 1, 18, 4, '#d98a5f');
+    r(x - 6, y + 6, 12, 2, 'rgba(120,60,35,0.45)');
+    const greens = ['#1e6b2e', '#2e7d32', '#388e3c', '#43a047', '#66bb6a'];
+    [[0, -17, 13], [-9, -11, 8], [9, -12, 9], [-3, -25, 8], [6, -23, 7]].forEach(([dx, dy, rad], i) => {
+      ctx.beginPath(); ctx.arc(x + dx + sway * (i % 2 ? 1 : 0.5), y + dy, rad, 0, Math.PI * 2);
       ctx.fillStyle = greens[i % greens.length]; ctx.fill();
     });
-    r(x - 2, y - 20, 3, 3, '#a5d6a7'); r(x + 5, y - 14, 3, 3, '#c8e6c9');
+    r(x - 3 + sway, y - 22, 3, 3, '#a5d6a7'); r(x + 5 + sway, y - 15, 3, 3, '#c8e6c9');
+    r(x - 8 + sway * 0.5, y - 14, 2, 2, '#81c784');
+  }
+
+  // Lampu dinding menyala lembut (kedip halus, halo hangat).
+  function drawWallLamp(x, y, time, seed) {
+    const flick = 0.78 + 0.22 * Math.sin((time || 0) / 340 + seed * 1.7) * Math.sin((time || 0) / 127 + seed);
+    const halo = ctx.createRadialGradient(x, y, 2, x, y, 34);
+    halo.addColorStop(0, `rgba(255,196,86,${0.42 * flick})`);
+    halo.addColorStop(1, 'rgba(255,196,86,0)');
+    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.fill();
+    r(x - 1.5, y - 2, 3, 9, '#8a6a3b');
+    ctx.beginPath(); ctx.arc(x, y - 5, 5.2, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255,${Math.round(205 + 30 * flick)},110,0.98)`; ctx.fill();
+    ctx.beginPath(); ctx.arc(x - 1.6, y - 7, 1.8, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff7d6'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - 6, y - 10); ctx.lineTo(x + 6, y - 10); ctx.lineTo(x + 3, y - 14); ctx.lineTo(x - 3, y - 14);
+    ctx.closePath(); ctx.fillStyle = '#a97c4c'; ctx.fill();
   }
 
   function drawRoom(room, time) {
     const { x, y, w, h } = room;
     const pulse = 0.5 + 0.5 * Math.sin((time || 0) / 1600 + x * 0.01);
-    // Bayangan lembut kebiruan + cahaya matahari hangat
-    rr(x + 5, y + 8, w, h, 14, 'rgba(90,110,140,0.20)', null);
-    const lg = ctx.createRadialGradient(x + w * 0.72, y + 30, 30, x + w / 2, y + h / 2, w * 0.75);
-    lg.addColorStop(0, 'rgba(255,220,140,0.28)');
-    lg.addColorStop(1, 'rgba(255,220,140,0)');
+    const wallH = 62;
+    // Bayangan jatuh ruangan + cahaya matahari hangat dari kanan atas
+    rr(x + 7, y + 11, w, h, 14, 'rgba(70,90,125,0.28)', null);
+    const lg = ctx.createRadialGradient(x + w * 0.76, y + 24, 30, x + w / 2, y + h / 2, w * 0.78);
+    lg.addColorStop(0, 'rgba(255,222,145,0.34)');
+    lg.addColorStop(1, 'rgba(255,222,145,0)');
     ctx.fillStyle = lg; ctx.fillRect(x - 8, y - 8, w + 16, h + 16);
 
-    // Lantai kayu/ubin krem pastel dua warna + nat halus
-    rr(x, y, w, h, 14, room.floor, room.color + '55');
+    // Lantai bertekstur: ubin/kayu pastel, variasi deterministik, kilau refleksi
+    rr(x, y, w, h, 14, room.floor, room.color + '66');
     ctx.save();
     ctx.beginPath(); ctx.rect(x + 2, y + 2, w - 4, h - 4); ctx.clip();
     const tile = 40;
     for (let ty = y; ty < y + h; ty += tile) {
       for (let tx = x; tx < x + w; tx += tile) {
-        if (((tx - x) / tile + (ty - y) / tile) % 2 === 0) r(tx, ty, tile, tile, room.floorAlt);
+        const checker = ((tx - x) / tile + (ty - y) / tile) % 2 === 0;
+        if (checker) r(tx, ty, tile, tile, room.floorAlt);
+        // Serat/bintik lantai deterministik per ubin (tekstur, bukan acak tiap frame)
+        const seed = hashOf(`${room.id}:${tx}:${ty}`);
+        ctx.fillStyle = 'rgba(120,90,55,0.10)';
+        ctx.fillRect(tx + 4 + (seed % 26), ty + 6 + ((seed >> 4) % 24), 7, 1.6);
+        ctx.fillRect(tx + 6 + ((seed >> 7) % 22), ty + 10 + ((seed >> 11) % 22), 5, 1.4);
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
+        ctx.fillRect(tx + 3, ty + 3, tile - 6, 2);
       }
     }
-    ctx.strokeStyle = 'rgba(140,105,60,0.14)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(130,95,55,0.16)'; ctx.lineWidth = 1;
     for (let tx = x; tx <= x + w; tx += tile) { ctx.beginPath(); ctx.moveTo(tx, y); ctx.lineTo(tx, y + h); ctx.stroke(); }
     for (let ty = y; ty <= y + h; ty += tile) { ctx.beginPath(); ctx.moveTo(x, ty); ctx.lineTo(x + w, ty); ctx.stroke(); }
-    // Karpet pastel tengah ruangan
-    rr(x + w * 0.22, y + h * 0.52, w * 0.56, h * 0.34, 16, room.color + '14', room.color + '2e');
-    // Bercak cahaya jendela miring di lantai
-    ctx.beginPath();
-    ctx.moveTo(x + w * 0.46, y + 52); ctx.lineTo(x + w * 0.86, y + 52);
-    ctx.lineTo(x + w * 0.74, y + h * 0.62); ctx.lineTo(x + w * 0.34, y + h * 0.62);
-    ctx.closePath(); ctx.fillStyle = 'rgba(255,226,150,0.20)'; ctx.fill();
+    // Refleksi cahaya memanjang di lantai (kilau siang)
+    const sheen = ctx.createLinearGradient(x, y + wallH, x + w, y + h);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.45, 'rgba(255,246,210,0.16)');
+    sheen.addColorStop(0.62, 'rgba(255,255,255,0.05)');
+    sheen.addColorStop(1, 'rgba(90,110,150,0.10)');
+    ctx.fillStyle = sheen; ctx.fillRect(x, y + wallH, w, h - wallH);
+    // Karpet berbingkai pola tengah ruangan
+    rr(x + w * 0.20, y + h * 0.54, w * 0.60, h * 0.34, 16, room.color + '16', room.color + '3d');
+    rr(x + w * 0.20 + 8, y + h * 0.54 + 8, w * 0.60 - 16, h * 0.34 - 16, 12, null, room.color + '30');
+    ctx.fillStyle = room.color + '2e';
+    for (let i = 0; i < 7; i++) {
+      const cx = x + w * 0.27 + i * w * 0.077; const cy = y + h * 0.71;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 6); ctx.lineTo(cx + 6, cy); ctx.lineTo(cx, cy + 6); ctx.lineTo(cx - 6, cy);
+      ctx.closePath(); ctx.fill();
+    }
     ctx.restore();
 
-    // Dinding putih/krem berdimensi: bidang dinding, lis warna divisi, baseboard
-    rr(x + 3, y + 3, w - 6, 46, 10, room.wall, null);
-    r(x + 3, y + 3, w - 6, 5, room.color + '88');
-    r(x + 3, y + 44, w - 6, 5, 'rgba(120,95,65,0.18)');
-    r(x + 3, y + 49, w - 6, 2, room.color + '55');
-    // Jendela besar cahaya matahari di dinding
+    // Dinding belakang tinggi berdimensi: bidang, panel, lis, baseboard + bayangan lantai
+    rr(x + 3, y + 3, w - 6, wallH, 10, room.wall, null);
+    const wallGrad = ctx.createLinearGradient(x, y, x, y + wallH);
+    wallGrad.addColorStop(0, 'rgba(255,255,255,0.55)');
+    wallGrad.addColorStop(0.75, 'rgba(255,244,214,0.10)');
+    wallGrad.addColorStop(1, 'rgba(150,115,75,0.20)');
+    ctx.fillStyle = wallGrad; ctx.fillRect(x + 3, y + 3, w - 6, wallH);
+    // Panel dinding vertikal halus
+    ctx.strokeStyle = 'rgba(150,120,80,0.13)'; ctx.lineWidth = 1;
+    for (let px = x + 44; px < x + w - 20; px += 62) {
+      ctx.beginPath(); ctx.moveTo(px, y + 8); ctx.lineTo(px, y + wallH - 4); ctx.stroke();
+    }
+    r(x + 3, y + 3, w - 6, 6, room.color + '99');
+    r(x + 3, y + 9, w - 6, 2, 'rgba(255,255,255,0.75)');
+    r(x + 3, y + wallH - 6, w - 6, 6, 'rgba(125,95,60,0.28)');
+    r(x + 3, y + wallH, w - 6, 3, room.color + '66');
+    const floorShadow = ctx.createLinearGradient(x, y + wallH, x, y + wallH + 26);
+    floorShadow.addColorStop(0, 'rgba(90,75,55,0.20)');
+    floorShadow.addColorStop(1, 'rgba(90,75,55,0)');
+    ctx.fillStyle = floorShadow; ctx.fillRect(x + 3, y + wallH + 3, w - 6, 26);
+
+    // Pilar di kedua sisi ruangan (kedalaman HD-2D)
+    [x + 8, x + w - 26].forEach((px) => {
+      rr(px, y + 6, 18, wallH + 34, 4, '#f3e7d3', 'rgba(150,115,75,0.35)');
+      r(px, y + 6, 18, 7, room.color + 'aa');
+      r(px + 3, y + 16, 3, wallH + 16, 'rgba(255,255,255,0.65)');
+      r(px + 12, y + 16, 3, wallH + 16, 'rgba(150,115,75,0.22)');
+      rr(px - 2, y + wallH + 34, 22, 8, 3, '#e5d3b5', 'rgba(150,115,75,0.35)');
+      ellipse(px + 9, y + wallH + 46, 15, 4, 'rgba(70,90,120,0.25)');
+    });
+
+    // Jendela besar + god rays miring masuk ke lantai
     const winCount = w > 700 ? 4 : 2;
-    const winW = 54; const winGap = 16;
+    const winW = 58; const winGap = 18;
     const winTotal = winCount * winW + (winCount - 1) * winGap;
-    let winX = x + w / 2 - winTotal / 2 + (w > 700 ? 60 : 46);
+    let winX = x + w / 2 - winTotal / 2 + (w > 700 ? 66 : 52);
+    const rayAlpha = 0.13 + pulse * 0.05;
     for (let i = 0; i < winCount; i++) {
-      rr(winX, y + 10, winW, 30, 4, '#bfe6fb', '#ffffff');
-      r(winX, y + 10, winW, 9, '#d8f1fd');
-      ctx.beginPath(); ctx.arc(winX + winW - 13, y + 19, 6, 0, Math.PI * 2);
+      // Sinar matahari dari jendela jatuh miring ke kiri bawah
+      ctx.beginPath();
+      ctx.moveTo(winX + 4, y + 14); ctx.lineTo(winX + winW - 2, y + 14);
+      ctx.lineTo(winX + winW - 58, y + h * 0.72); ctx.lineTo(winX - 66, y + h * 0.72);
+      ctx.closePath();
+      const ray = ctx.createLinearGradient(winX, y, winX - 50, y + h * 0.72);
+      ray.addColorStop(0, `rgba(255,232,160,${rayAlpha + 0.08})`);
+      ray.addColorStop(1, 'rgba(255,232,160,0)');
+      ctx.fillStyle = ray; ctx.fill();
+      // Bercak terang tempat sinar mendarat
+      ellipse(winX + winW / 2 - 58, y + h * 0.72, 52, 11, `rgba(255,236,175,${rayAlpha})`);
+
+      rr(winX - 3, y + 11, winW + 6, 42, 6, '#ffffff', 'rgba(150,115,75,0.35)');
+      rr(winX, y + 14, winW, 36, 4, '#a9dcf7', null);
+      const sky = ctx.createLinearGradient(winX, y + 14, winX, y + 50);
+      sky.addColorStop(0, '#8fd0f5'); sky.addColorStop(0.6, '#c9ecfd'); sky.addColorStop(1, '#eaf9ff');
+      ctx.fillStyle = sky; ctx.fillRect(winX, y + 14, winW, 36);
+      ctx.beginPath(); ctx.arc(winX + winW - 14, y + 24, 7, 0, Math.PI * 2);
       ctx.fillStyle = '#ffd54f'; ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.beginPath(); ctx.ellipse(winX + 16, y + 30, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(winX + 34, y + 34, 10, 4, 0, 0, Math.PI * 2); ctx.fill();
-      r(winX + winW / 2 - 1, y + 10, 2, 30, '#ffffff');
-      r(winX, y + 24, winW, 2, '#ffffff');
+      ctx.beginPath(); ctx.arc(winX + winW - 14, y + 24, 11 + pulse * 2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,213,79,0.30)'; ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      const cloudDrift = ((time || 0) / 90 + i * 23) % (winW + 30) - 15;
+      ctx.beginPath(); ctx.ellipse(winX + cloudDrift, y + 38, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(winX + 18, y + 44, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
+      // Bukit hijau jauh di luar jendela
+      ctx.beginPath(); ctx.ellipse(winX + 8, y + 54, 26, 9, 0, Math.PI, Math.PI * 2);
+      ctx.fillStyle = 'rgba(120,195,130,0.75)'; ctx.fill();
+      ctx.beginPath(); ctx.ellipse(winX + winW - 4, y + 55, 24, 8, 0, Math.PI, Math.PI * 2);
+      ctx.fillStyle = 'rgba(90,175,110,0.70)'; ctx.fill();
+      r(winX + winW / 2 - 1, y + 14, 2, 36, '#ffffff');
+      r(winX, y + 31, winW, 2, '#ffffff');
+      r(winX - 3, y + 53, winW + 6, 4, '#e8dcc4');
       winX += winW + winGap;
     }
-    // Poster kecil di dinding kanan
-    rr(x + w - 120, y + 10, 34, 24, 3, 'rgba(255,255,255,0.85)', room.color + '88');
-    r(x + w - 114, y + 16, 22, 3, room.color + 'bb'); r(x + w - 114, y + 22, 16, 3, room.color + '77');
-    text(room.name, x + 20, y + 31, room.color, 13, 'left', true);
-    text(room.id === 'leadership' ? 'PIMPINAN' : 'DIVISI', x + w - 18, y + 31, room.color + 'dd', 9, 'right', true);
-    r(x + 20, y + 37, 60 + pulse * 26, 2, room.color + '99');
+
+    // Lampu dinding di antara pilar dan jendela
+    drawWallLamp(x + 42, y + 34, time, x * 0.01);
+    drawWallLamp(x + w - 42, y + 34, time, x * 0.01 + 3);
+
+    // Poster divisi + papan nama ruangan
+    rr(x + w - 132, y + 14, 38, 30, 3, 'rgba(255,255,255,0.92)', room.color + '99');
+    r(x + w - 126, y + 20, 26, 4, room.color + 'cc');
+    r(x + w - 126, y + 27, 19, 3, room.color + '88');
+    r(x + w - 126, y + 33, 23, 3, room.color + '55');
+    rr(x + 34, y + 13, Math.min(230, 34 + room.name.length * 9.4), 27, 7, 'rgba(255,255,255,0.88)', room.color + '66');
+    text(room.name, x + 46, y + 32, room.color, 13, 'left', true);
+    text(room.id === 'leadership' ? 'PIMPINAN' : 'DIVISI', x + w - 40, y + 57, room.color + 'dd', 9, 'right', true);
+    r(x + 46, y + 36, 54 + pulse * 30, 2, room.color + 'aa');
+
+    // Tepi depan lantai (bibir berdimensi) + garis aksen divisi
+    r(x + 8, y + h - 7, w - 16, 4, 'rgba(120,90,55,0.20)');
+    r(x + 8, y + h - 3, w - 16, 2, room.color + '77');
   }
 
   function drawRooms(time) {
@@ -499,11 +600,26 @@
       rr(cx - 11, cy - 8, 22, 16, 6, '#a8c6e8', '#7fa8d0');
       rr(cx - 11, cy - 8, 22, 6, 3, '#c3d9f2', null);
     }
-    text('MEJA RAPAT', mx, my + 5, '#5b4326', 10, 'center', true);
-    drawPlant(372, 196); drawPlant(1228, 196);
+    ['#f5c451', '#4ade80', '#60a5fa', '#f472b6', '#fb923c', '#a78bfa'].forEach((mat, i) => {
+      rr(mx - 78 + i * 27, my + 12, 22, 12, 3, mat + '55', mat + '99');
+    });
+    text('MEJA RAPAT', mx, my - 2, '#5b4326', 10, 'center', true);
+    drawPlant(372, 196, time); drawPlant(1228, 196, time);
 
     // Lounge & server
     const lx = 1070; const ly = 580;
+    // Lingkaran cahaya lantai (titik lapor/teleport gaya HD-2D, berdenyut)
+    const ringPulse = 0.5 + 0.5 * Math.sin((time || 0) / 700);
+    ellipse(lx + 180, ly + 132, 58 + ringPulse * 5, 16 + ringPulse * 2, 'rgba(56,189,248,0.13)');
+    ctx.beginPath(); ctx.ellipse(lx + 180, ly + 132, 50 + ringPulse * 4, 13 + ringPulse * 1.6, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(14,165,233,${0.45 + ringPulse * 0.35})`; ctx.lineWidth = 2.4; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(lx + 180, ly + 132, 34, 8.5, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(125,211,252,0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
+    for (let i = 0; i < 6; i++) {
+      const a = (time || 0) / 900 + (i / 6) * Math.PI * 2;
+      const sx = lx + 180 + Math.cos(a) * 50; const sy = ly + 132 + Math.sin(a) * 13 - 4 - ringPulse * 5;
+      r(sx - 1.4, sy - 1.4, 2.8, 2.8, 'rgba(125,211,252,0.9)');
+    }
     ellipse(lx + 395, ly + 266, 44, 8, 'rgba(90,110,140,0.25)');
     rr(lx + 360, ly + 168, 72, 94, 8, '#d7dee8', '#aebdd0');
     rr(lx + 368, ly + 176, 56, 78, 4, '#eef3f8', null);
@@ -529,12 +645,14 @@
       r(lx + 69 + Math.sin((time || 0) / 450 + i) * 4, yy, 3, 5, 'rgba(125,170,210,0.65)');
     }
     text('COFFEE', lx + 71, ly + 264, '#5b6b7f', 9, 'center', true);
-    drawPlant(lx + 42, ly + 92); drawPlant(lx + 458, ly + 92);
+    drawPlant(lx + 42, ly + 92, time); drawPlant(lx + 458, ly + 92, time);
+    drawPlant(lx + 42, ly + 262, time);
   }
 
   function desk(dx, dy, color, time, isHead) {
     const flick = 0.6 + 0.4 * Math.sin((time || 0) / 520 + dx * 0.07);
-    ellipse(dx, dy + 12, 46, 9, 'rgba(90,110,140,0.22)');
+    ellipse(dx, dy + 13, 50, 10, 'rgba(70,90,120,0.30)');
+    ellipse(dx, dy + 12, 36, 7, 'rgba(70,90,120,0.22)');
     // Kursi pastel (belakang meja)
     rr(dx - 14, dy - 2, 28, 20, 7, '#b9cfe6', '#8fb0d4');
     rr(dx - 14, dy - 2, 28, 7, 3, '#d3e3f4', null);
@@ -543,6 +661,7 @@
     rr(dx - 44, dy - 26, 88, 15, 4, '#e0b57f', '#c79a5f');
     rr(dx - 44, dy - 26, 88, 6, 3, '#efc892', null);
     r(dx - 44, dy - 13, 88, 2, 'rgba(140,100,55,0.35)');
+    rr(dx - 40, dy - 25, 80, 11, 3, color + '2e', color + '55'); // alas meja aksen divisi
     // Keyboard putih, mug warna divisi, kertas
     rr(dx - 15, dy - 20, 30, 7, 2, '#f8fafc', '#cbd5e1');
     for (let i = 0; i < 6; i++) r(dx - 12 + i * 5, dy - 18, 3, 3, '#cbd5e1');
@@ -556,9 +675,19 @@
     rr(dx + 9, dy - 55, 32, 20, 2, '#eaf6ff', null);
     r(dx + 9, dy - 55, 32, 4, color + 'cc');
     const blink = (Math.floor((time || 0) / 700) + dx) % 5 === 0;
-    r(dx + 12, dy - 48, 7, 2, blink ? '#334155' : color);
-    r(dx + 14, dy - 44, 10 + Math.round(flick * 9), 2, color + 'dd');
-    r(dx + 14, dy - 40, 8 + Math.round((1 - flick) * 9), 2, color + '99');
+    const scroll = Math.floor((time || 0) / 480 + dx) % 3;
+    r(dx + 12, dy - 48 + scroll, 7, 2, blink ? '#334155' : color);
+    r(dx + 14, dy - 45 + ((scroll + 1) % 3), 10 + Math.round(flick * 9), 2, color + 'dd');
+    r(dx + 14, dy - 41 + ((scroll + 2) % 3), 8 + Math.round((1 - flick) * 9), 2, color + '99');
+    // Lampu meja kecil menyala di kiri monitor
+    const lampGlow = ctx.createRadialGradient(dx - 40, dy - 44, 2, dx - 40, dy - 44, 26);
+    lampGlow.addColorStop(0, `rgba(255,205,100,${0.30 + flick * 0.14})`);
+    lampGlow.addColorStop(1, 'rgba(255,205,100,0)');
+    ctx.fillStyle = lampGlow; ctx.beginPath(); ctx.arc(dx - 40, dy - 44, 26, 0, Math.PI * 2); ctx.fill();
+    r(dx - 41, dy - 42, 2.4, 16, '#8a6a3b');
+    ctx.beginPath(); ctx.moveTo(dx - 46, dy - 42); ctx.lineTo(dx - 34, dy - 42); ctx.lineTo(dx - 37, dy - 50); ctx.lineTo(dx - 43, dy - 50);
+    ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+    ctx.beginPath(); ctx.arc(dx - 40, dy - 41, 2.6, 0, Math.PI * 2); ctx.fillStyle = '#ffe9a8'; ctx.fill();
     r(dx + 22, dy - 32, 6, 6, '#94a3b8'); r(dx + 16, dy - 27, 18, 3, '#cbd5e1');
     if (isHead) {
       ctx.beginPath();
@@ -770,7 +899,7 @@
     const c = sk.color || (look && look.cloth) || agent.color || '#94a3b8';
     const shape = sk.shape || 'human';
     const acc = sk.accessory || 'none';
-    const s = skinNum(sk.scale, 1, 0.6, 1.6) * 1.18;
+    const s = skinNum(sk.scale, 1, 0.6, 1.6) * 1.26;
     const moving = !!p.moving;
     const facing = p.facing || 1;
     const hsh = hashOf(agent.id);
@@ -792,7 +921,8 @@
       ctx.strokeStyle = halo + '88'; ctx.lineWidth = 1.5; ctx.stroke();
     }
 
-    ellipse(0, 1, 11, 3.5, 'rgba(90,110,140,0.30)');
+    ellipse(0, 1.5, 13, 4, 'rgba(60,80,110,0.36)');
+    ellipse(0, 1, 8, 2.6, 'rgba(60,80,110,0.30)');
     ctx.translate(0, bob);
 
     // Kaki + sepatu (animasi jalan 4 frame)
@@ -839,8 +969,15 @@
       // Kepala
       rr(-7, -38, 14, 14, 5, skin, 'rgba(58,47,42,0.35)');
       // Wajah: mata mengikuti arah, alis, mulut, rona pipi
-      r(-4 + facing, -31, 3, 3, '#243447'); r(2 + facing, -31, 3, 3, '#243447');
-      r(-3 + facing, -31, 1, 1, '#fff'); r(3 + facing, -31, 1, 1, '#fff');
+      const blinkNow = !moving && ((Math.floor((time || 0) / 2600) + hsh) % 3 === 0)
+        && ((time || 0) % 2600) < 150;
+      const glance = moving ? facing : (Math.sin((time || 0) / 2400 + hsh * 1.3) > 0.55 ? 1.6 : Math.sin((time || 0) / 2400 + hsh * 1.3) < -0.55 ? -1.6 : facing * 0.6);
+      if (blinkNow) {
+        r(-4, -29.6, 3, 1.1, '#243447'); r(2, -29.6, 3, 1.1, '#243447');
+      } else {
+        r(-4 + glance, -31, 3, 3.4, '#243447'); r(2 + glance, -31, 3, 3.4, '#243447');
+        r(-3 + glance, -31, 1.1, 1.1, '#fff'); r(3 + glance, -31, 1.1, 1.1, '#fff');
+      }
       r(-4 + facing, -33, 3, 1, hair); r(2 + facing, -33, 3, 1, hair);
       r(-1 + facing, -27, 3, 1, '#9a5b4f');
       r(-6, -28, 3, 2, 'rgba(244,114,182,0.45)'); r(4, -28, 3, 2, 'rgba(244,114,182,0.45)');
@@ -963,8 +1100,10 @@
   }
 
   /**
-   * Gambar potret besar agen ke canvas kecil (dialog laporan), prosedural
-   * dari LOOKS yang sama dengan sprite kantor. Mengembalikan true bila tergambar.
+   * Gambar potret setengah badan besar agen ke canvas dialog laporan,
+   * prosedural dari LOOKS yang sama dengan sprite kantor (rambut mengalir,
+   * torso pakaian khas, aksesori peran, ekspresi jelas). Latar ruangan
+   * terang dengan jendela dan sinar matahari. True bila tergambar.
    */
   function drawPortrait(portraitCanvas, agent, expression) {
     if (!portraitCanvas || typeof portraitCanvas.getContext !== 'function' || !agent) return false;
@@ -973,20 +1112,45 @@
     const prevCtx = ctx;
     ctx = pctx;
     try {
-      const pw = portraitCanvas.width || 192;
-      const ph = portraitCanvas.height || 192;
+      const pw = portraitCanvas.width || 288;
+      const ph = portraitCanvas.height || 360;
       const room = ROOMS.find((rm) => rm.id === roomOfAgent(agent));
-      // Latar ruangan terang: dinding, jendela matahari, lantai pastel
-      r(0, 0, pw, ph, room ? room.wall : '#fff8ea');
-      r(0, ph * 0.68, pw, ph * 0.32, room ? room.floor : '#f0dcba');
-      rr(pw * 0.58, ph * 0.07, pw * 0.34, ph * 0.34, 8, '#bfe6fb', '#ffffff');
-      ctx.beginPath(); ctx.arc(pw * 0.84, ph * 0.16, pw * 0.055, 0, Math.PI * 2);
+      const accent = room ? room.color : '#b45309';
+      // Latar: dinding terang, jendela besar + god rays, lantai, tanaman
+      const bg = ctx.createLinearGradient(0, 0, 0, ph);
+      bg.addColorStop(0, room ? room.wall : '#fff8ea');
+      bg.addColorStop(0.66, room ? room.floor : '#f0dcba');
+      bg.addColorStop(1, room ? room.floorAlt : '#e9d0a8');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, pw, ph);
+      r(0, 0, pw, 8, accent);
+      rr(pw * 0.56, ph * 0.05, pw * 0.38, ph * 0.40, 10, '#ffffff', 'rgba(150,115,75,0.35)');
+      const sky = ctx.createLinearGradient(0, ph * 0.05, 0, ph * 0.45);
+      sky.addColorStop(0, '#8fd0f5'); sky.addColorStop(1, '#eaf9ff');
+      ctx.fillStyle = sky; ctx.fillRect(pw * 0.585, ph * 0.07, pw * 0.33, ph * 0.36);
+      ctx.beginPath(); ctx.arc(pw * 0.85, ph * 0.15, pw * 0.055, 0, Math.PI * 2);
       ctx.fillStyle = '#ffd54f'; ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.beginPath(); ctx.ellipse(pw * 0.7, ph * 0.3, pw * 0.09, ph * 0.035, 0, 0, Math.PI * 2); ctx.fill();
-      r(pw * 0.58, ph * 0.235, pw * 0.34, 3, '#ffffff');
-      r(pw * 0.745, ph * 0.07, 3, ph * 0.34, '#ffffff');
-      if (room) r(0, 0, pw, 7, room.color);
+      ctx.beginPath(); ctx.arc(pw * 0.85, ph * 0.15, pw * 0.09, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,213,79,0.28)'; ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.beginPath(); ctx.ellipse(pw * 0.68, ph * 0.30, pw * 0.09, ph * 0.032, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(pw * 0.80, ph * 0.36, pw * 0.07, ph * 0.026, 0, 0, Math.PI * 2); ctx.fill();
+      r(pw * 0.742, ph * 0.07, 4, ph * 0.36, '#ffffff');
+      r(pw * 0.585, ph * 0.245, pw * 0.33, 4, '#ffffff');
+      // Sinar matahari miring dari jendela
+      ctx.beginPath();
+      ctx.moveTo(pw * 0.60, ph * 0.08); ctx.lineTo(pw * 0.92, ph * 0.08);
+      ctx.lineTo(pw * 0.62, ph * 0.96); ctx.lineTo(pw * 0.08, ph * 0.96);
+      ctx.closePath();
+      const ray = ctx.createLinearGradient(pw * 0.8, 0, pw * 0.3, ph);
+      ray.addColorStop(0, 'rgba(255,232,160,0.34)');
+      ray.addColorStop(1, 'rgba(255,232,160,0)');
+      ctx.fillStyle = ray; ctx.fill();
+      drawPlant(pw * 0.12, ph * 0.90, 0);
+      // Cahaya lembut di belakang karakter
+      const glow = ctx.createRadialGradient(pw / 2, ph * 0.42, 10, pw / 2, ph * 0.42, pw * 0.62);
+      glow.addColorStop(0, 'rgba(255,244,205,0.55)');
+      glow.addColorStop(1, 'rgba(255,244,205,0)');
+      ctx.fillStyle = glow; ctx.fillRect(0, 0, pw, ph);
 
       const sk = skinOf(agent);
       const look = lookOf(agent);
@@ -997,16 +1161,20 @@
       const skin = (look && look.skin) || SKIN_TONES[hsh % SKIN_TONES.length];
       const hair = (look && look.hair) || HAIR_COLORS[hsh % HAIR_COLORS.length];
       const hairStyle = (look && look.hairStyle) || ['short', 'long', 'fringe', 'spiky'][hsh % 4];
+      const outfit = (look && look.outfit) || 'jacket';
+      const inner = (look && look.inner) || '#eef2ff';
+      const accColor = (look && look.accColor) || c;
 
       ctx.save();
-      // Bust besar: koordinat sprite diskalakan, kaki terpotong di bawah bingkai
-      const scale = Math.min(pw, ph) / 46;
-      ctx.translate(pw / 2, ph * 0.99);
+      // Setengah badan: satuan lokal lebar ~68, tinggi ~96, kaki di luar bingkai
+      const scale = Math.min(pw / 74, ph / 98);
+      ctx.translate(pw / 2, ph * 1.005);
       ctx.scale(scale, scale);
-      ellipse(0, -2, 17, 4, 'rgba(90,110,140,0.28)');
+      ellipse(0, -3, 30, 6, 'rgba(70,90,120,0.30)');
 
-      if (shape === 'robot' || shape === 'blob' || shape === 'cat' || shape === 'box') {
-        // Bentuk skin non-manusia tetap dikenali, dengan ekspresi yang sama
+      if (shape !== 'human') {
+        ctx.save();
+        ctx.translate(0, -6); ctx.scale(2.1, 2.1); ctx.translate(0, 8);
         if (shape === 'robot') {
           rr(-13, -30, 26, 22, 5, c, 'rgba(58,47,42,0.55)');
           rr(-9, -25, 18, 11, 3, '#dbeafe', null);
@@ -1030,39 +1198,170 @@
         ctx.translate(0, shape === 'blob' ? 4 : 1);
         drawExpression(expression, hair);
         ctx.restore();
+        ctx.restore();
       } else {
-        // Bahu/lengan + pakaian khas + leher + kepala berekspresi
-        rr(-14, -24, 6, 17, 2.4, shade(c, 0.82), null); rr(8, -24, 6, 17, 2.4, shade(c, 0.82), null);
-        r(-14, -9, 6, 5, skin); r(8, -9, 6, 5, skin);
-        drawOutfit((look && look.outfit) || 'jacket', c, (look && look.inner) || '#eef2ff', (look && look.accColor) || c);
-        if (agent.isHead) r(-7, -22, 3, 3, '#f5c451');
-        r(-3, -27.5, 6, 4, shade(skin, 0.92));
-        rr(-7, -38, 14, 14, 5, skin, 'rgba(58,47,42,0.35)');
-        if (look && look.beard) rr(-6, -28.6, 12, 5.4, 2.6, look.beard, null);
+        // Rambut belakang mengalir di belakang bahu (long/bob/ponytail/curly)
+        if (hairStyle === 'long' || hairStyle === 'bob' || hairStyle === 'curly') {
+          const drop = hairStyle === 'long' ? 2 : hairStyle === 'bob' ? -16 : -22;
+          ctx.beginPath();
+          ctx.moveTo(-19, -72);
+          ctx.quadraticCurveTo(-26, -46, -21, drop);
+          ctx.quadraticCurveTo(-13, drop + 7, -8, drop - 2);
+          ctx.lineTo(8, drop - 2);
+          ctx.quadraticCurveTo(13, drop + 7, 21, drop);
+          ctx.quadraticCurveTo(26, -46, 19, -72);
+          ctx.quadraticCurveTo(0, -86, -19, -72);
+          ctx.closePath(); ctx.fillStyle = hair; ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.16)';
+          ctx.fillRect(-19, -66, 4, Math.max(10, drop + 58));
+          ctx.fillRect(13, -62, 3, Math.max(8, drop + 50));
+        }
+        if (hairStyle === 'ponytail') {
+          ctx.beginPath();
+          ctx.moveTo(13, -78);
+          ctx.quadraticCurveTo(28, -66, 25, -34);
+          ctx.quadraticCurveTo(24, -16, 17, -8);
+          ctx.quadraticCurveTo(13, -30, 11, -58);
+          ctx.closePath(); ctx.fillStyle = hair; ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(19, -64, 3, 34);
+        }
+        // Lengan di sisi torso + tangan
+        ctx.beginPath();
+        ctx.moveTo(-25, -38); ctx.lineTo(-33, -6); ctx.lineTo(-24, -2); ctx.lineTo(-18, -30);
+        ctx.closePath(); ctx.fillStyle = shade(c, 0.80); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(25, -38); ctx.lineTo(33, -6); ctx.lineTo(24, -2); ctx.lineTo(18, -30);
+        ctx.closePath(); ctx.fillStyle = shade(c, 0.74); ctx.fill();
+        ctx.beginPath(); ctx.arc(-27, -3, 5, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
+        ctx.beginPath(); ctx.arc(27, -3, 5, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
+        // Torso setengah badan: bahu lebar meruncing ke pinggang
+        ctx.beginPath();
+        ctx.moveTo(-27, -36);
+        ctx.quadraticCurveTo(-14, -43, 0, -43);
+        ctx.quadraticCurveTo(14, -43, 27, -36);
+        ctx.lineTo(30, 2); ctx.lineTo(-30, 2);
+        ctx.closePath();
+        ctx.fillStyle = c; ctx.fill();
+        ctx.strokeStyle = 'rgba(58,47,42,0.45)'; ctx.lineWidth = 1.4; ctx.stroke();
+        // Cahaya dari kanan + bayangan kiri torso
+        ctx.save(); ctx.clip();
+        const torsoLight = ctx.createLinearGradient(-30, 0, 30, 0);
+        torsoLight.addColorStop(0, 'rgba(40,50,80,0.20)');
+        torsoLight.addColorStop(0.55, 'rgba(255,255,255,0)');
+        torsoLight.addColorStop(1, 'rgba(255,240,200,0.28)');
+        ctx.fillStyle = torsoLight; ctx.fillRect(-30, -44, 60, 48);
+        ctx.restore();
+        // Detail pakaian khas skala besar
+        if (outfit === 'suit') {
+          ctx.beginPath(); ctx.moveTo(-8, -42); ctx.lineTo(8, -42); ctx.lineTo(4, -8); ctx.lineTo(-4, -8);
+          ctx.closePath(); ctx.fillStyle = inner; ctx.fill();
+          ctx.beginPath(); ctx.moveTo(-27, -36); ctx.lineTo(-8, -42); ctx.lineTo(-12, -16); ctx.lineTo(-24, -20);
+          ctx.closePath(); ctx.fillStyle = shade(c, 0.70); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(27, -36); ctx.lineTo(8, -42); ctx.lineTo(12, -16); ctx.lineTo(24, -20);
+          ctx.closePath(); ctx.fillStyle = shade(c, 0.70); ctx.fill();
+          r(-20, -24, 7, 4, '#ffffff');
+        } else if (outfit === 'hoodie') {
+          ctx.beginPath(); ctx.moveTo(-8, -42); ctx.lineTo(8, -42); ctx.lineTo(5, -26); ctx.lineTo(-5, -26);
+          ctx.closePath(); ctx.fillStyle = inner; ctx.fill();
+          ctx.beginPath(); ctx.arc(0, -43, 14, Math.PI * 0.95, Math.PI * 2.05);
+          ctx.strokeStyle = shade(c, 0.72); ctx.lineWidth = 6; ctx.stroke();
+          r(-3.4, -40, 2.6, 13, '#ffffff'); r(1.2, -40, 2.6, 13, '#ffffff');
+          rr(-15, -17, 30, 13, 4, shade(c, 0.84), 'rgba(58,47,42,0.30)');
+        } else if (outfit === 'vest') {
+          ctx.beginPath(); ctx.moveTo(-8, -42); ctx.lineTo(8, -42); ctx.lineTo(6, 0); ctx.lineTo(-6, 0);
+          ctx.closePath(); ctx.fillStyle = inner; ctx.fill();
+          r(-27, -27, 19, 5, '#e2e8f0'); r(8, -27, 19, 5, '#e2e8f0');
+          r(-28, -14, 20, 5, '#e2e8f0'); r(8, -14, 20, 5, '#e2e8f0');
+          r(-2, -42, 4, 42, shade(c, 0.58));
+        } else if (outfit === 'labcoat') {
+          ctx.beginPath(); ctx.moveTo(-8, -42); ctx.lineTo(8, -42); ctx.lineTo(6, 0); ctx.lineTo(-6, 0);
+          ctx.closePath(); ctx.fillStyle = inner; ctx.fill();
+          ctx.beginPath(); ctx.moveTo(-27, -36); ctx.lineTo(-8, -42); ctx.lineTo(-6, 0); ctx.lineTo(-30, 0);
+          ctx.closePath(); ctx.fillStyle = '#ffffff'; ctx.fill();
+          ctx.beginPath(); ctx.moveTo(27, -36); ctx.lineTo(8, -42); ctx.lineTo(6, 0); ctx.lineTo(30, 0);
+          ctx.closePath(); ctx.fillStyle = '#f1f5f9'; ctx.fill();
+          r(12, -27, 7, 7, accColor); r(-22, -15, 10, 7, '#e2e8f0');
+        } else if (outfit === 'sweater') {
+          r(-28, -29, 56, 6, inner); r(-29, -16, 58, 6, shade(c, 0.76));
+          rr(-9, -44, 18, 7, 3, inner, null);
+        } else if (outfit === 'shirt') {
+          ctx.beginPath(); ctx.moveTo(-8, -42); ctx.lineTo(8, -42); ctx.lineTo(5, 0); ctx.lineTo(-5, 0);
+          ctx.closePath(); ctx.fillStyle = inner; ctx.fill();
+          r(-1.6, -42, 3.2, 42, shade(c, 0.68));
+          [-34, -25, -16, -7].forEach((by) => {
+            ctx.beginPath(); ctx.arc(0, by, 1.7, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
+          });
+          rr(-22, -29, 10, 10, 2, shade(c, 0.86), 'rgba(58,47,42,0.30)');
+        } else { // jacket
+          ctx.beginPath(); ctx.moveTo(-8, -42); ctx.lineTo(8, -42); ctx.lineTo(5, 0); ctx.lineTo(-5, 0);
+          ctx.closePath(); ctx.fillStyle = inner; ctx.fill();
+          r(-1.8, -42, 3.6, 42, shade(c, 0.60));
+          r(-24, -12, 11, 4, shade(c, 0.74)); r(13, -12, 11, 4, shade(c, 0.74));
+        }
+        r(-30, -5, 60, 5, shade(c, 0.52));
+        r(-4, -5, 8, 5, '#f5c451');
+        if (agent.isHead) {
+          ctx.beginPath(); ctx.arc(-19, -31, 3.4, 0, Math.PI * 2);
+          ctx.fillStyle = '#f5c451'; ctx.fill();
+          ctx.strokeStyle = '#b45309'; ctx.lineWidth = 1; ctx.stroke();
+        }
+        // Leher + kepala besar berekspresi
+        r(-6, -50, 12, 10, shade(skin, 0.92));
+        ctx.beginPath(); ctx.arc(-15.5, -61, 4, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
+        ctx.beginPath(); ctx.arc(15.5, -61, 4, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
+        rr(-15, -79, 30, 33, 11, skin, 'rgba(58,47,42,0.32)');
+        const faceLight = ctx.createLinearGradient(-15, 0, 15, 0);
+        faceLight.addColorStop(0, 'rgba(120,80,60,0.10)');
+        faceLight.addColorStop(0.6, 'rgba(255,255,255,0)');
+        faceLight.addColorStop(1, 'rgba(255,240,200,0.22)');
+        ctx.fillStyle = faceLight; ctx.fillRect(-15, -79, 30, 33);
+        if (look && look.beard) {
+          ctx.save();
+          ctx.translate(0, -62.5); ctx.scale(1.95, 1.95); ctx.translate(0, 31);
+          rr(-6, -28.6, 12, 5.4, 2.6, look.beard, null);
+          ctx.restore();
+        }
+        ctx.save();
+        ctx.translate(0, -62.5); ctx.scale(1.95, 1.95); ctx.translate(0, 31);
         drawExpression(expression, hair);
+        ctx.restore();
+        // Rambut depan + aksesori peran skala potret
+        ctx.save();
+        ctx.translate(0, -62.5); ctx.scale(1.95, 1.95); ctx.translate(0, 31);
         drawHair(hairStyle, hair);
         if (look && !(acc === 'glasses' && look.acc === 'glasses')) {
-          drawAcc(look.acc, look.accColor || c, c, skin, 1);
+          drawAcc(look.acc, accColor, c, skin, 1);
         }
+        ctx.restore();
       }
-      if (acc === 'hat') {
-        r(-10, -40, 20, 3, '#334155'); rr(-6, -47, 12, 8, 2, '#334155', null); r(-6, -41, 12, 2, c);
-      } else if (acc === 'glasses') {
-        rr(-8, -33, 7, 5, 2, 'rgba(17,24,39,0.18)', '#111827');
-        rr(1, -33, 7, 5, 2, 'rgba(17,24,39,0.18)', '#111827');
-        r(-1, -31, 2, 1, '#111827');
-      } else if (acc === 'antenna') {
-        r(-1, -46, 2, 8, c);
-        ctx.beginPath(); ctx.arc(0, -47, 3.5, 0, Math.PI * 2); ctx.fillStyle = '#f5c451'; ctx.fill();
+      if (acc === 'hat' || acc === 'glasses' || acc === 'antenna') {
+        ctx.save();
+        ctx.translate(0, -62.5); ctx.scale(1.95, 1.95); ctx.translate(0, 31);
+        if (acc === 'hat') {
+          r(-10, -40, 20, 3, '#334155'); rr(-6, -47, 12, 8, 2, '#334155', null); r(-6, -41, 12, 2, c);
+        } else if (acc === 'glasses') {
+          rr(-8, -33, 7, 5, 2, 'rgba(17,24,39,0.18)', '#111827');
+          rr(1, -33, 7, 5, 2, 'rgba(17,24,39,0.18)', '#111827');
+          r(-1, -31, 2, 1, '#111827');
+        } else {
+          r(-1, -46, 2, 8, c);
+          ctx.beginPath(); ctx.arc(0, -47, 3.5, 0, Math.PI * 2); ctx.fillStyle = '#f5c451'; ctx.fill();
+        }
+        ctx.restore();
       }
       ctx.restore();
+      // Vignette lembut bingkai potret
+      const pv = ctx.createRadialGradient(pw / 2, ph * 0.45, ph * 0.28, pw / 2, ph * 0.5, ph * 0.72);
+      pv.addColorStop(0, 'rgba(40,55,90,0)');
+      pv.addColorStop(1, 'rgba(40,55,90,0.18)');
+      ctx.fillStyle = pv; ctx.fillRect(0, 0, pw, ph);
       return true;
     } finally {
       ctx = prevCtx;
     }
   }
 
-  /* ============================ Gerak & rute ============================ */
+  /* ============================ Gerak  /* ============================ Gerak & rute ============================ */
 
   function onStateTransitions(next) {
     const tasks = next.tasks || [];
@@ -1152,6 +1451,16 @@
         if (p) sprite(agent, p, now);
       }
     }
+    // Vignette + kedalaman lembut di tepi dunia (fokus ke tengah kantor)
+    const vig = ctx.createRadialGradient(W / 2, H * 0.46, H * 0.34, W / 2, H * 0.5, W * 0.62);
+    vig.addColorStop(0, 'rgba(40,55,90,0)');
+    vig.addColorStop(0.78, 'rgba(40,55,90,0.05)');
+    vig.addColorStop(1, 'rgba(35,48,82,0.24)');
+    ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H);
+    const topGlow = ctx.createLinearGradient(0, 0, 0, 190);
+    topGlow.addColorStop(0, 'rgba(255,226,155,0.20)');
+    topGlow.addColorStop(1, 'rgba(255,226,155,0)');
+    ctx.fillStyle = topGlow; ctx.fillRect(0, 0, W, 190);
     ctx.restore();
 
     ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);

@@ -144,7 +144,7 @@ async function main() {
     Office.setReportHandler(null);
   });
 
-  await test('(e) potret tergambar dari LOOKS untuk tiap ekspresi', async () => {
+  await test('(e) potret setengah badan besar tergambar dari LOOKS untuk tiap ekspresi', async () => {
     for (const expression of ['proud', 'happy', 'stern', 'worried']) {
       const calls = [];
       const gradient = { addColorStop: () => {} };
@@ -156,9 +156,9 @@ async function main() {
         set(target, prop, value) { target[prop] = value; return true; },
       });
       stubCtx.measureText = () => ({ width: 10 });
-      const canvasStub = { width: 192, height: 192, getContext: () => stubCtx };
+      const canvasStub = { width: 288, height: 360, getContext: () => stubCtx };
       assert.equal(Office.drawPortrait(canvasStub, byId('rin'), expression), true, `potret ${expression}`);
-      assert.ok(calls.length > 40, `draw calls potret ${expression} cukup (${calls.length})`);
+      assert.ok(calls.length > 80, `draw calls potret ${expression} cukup (${calls.length})`);
     }
     // Agen tanpa LOOKS / canvas tidak valid tidak melempar error.
     assert.equal(Office.drawPortrait(null, byId('rin'), 'proud'), false);
