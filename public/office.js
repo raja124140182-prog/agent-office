@@ -24,6 +24,7 @@
   ];
   const ASSET_FILES = {
     background: '/assets/office-empty.webp',
+    roomBackgrounds: { leadership: '/assets/room-leadership.webp', engineering: '/assets/room-engineering.webp', research: '/assets/room-research.webp', design: '/assets/room-design.webp', ops: '/assets/room-ops.webp', qa: '/assets/room-qa.webp', lounge: '/assets/room-lounge.webp' },
     props: '/assets/props.webp',
     portraitOverrides: { aegis: '/assets/portrait-aegis.webp', kai: '/assets/portrait-kai.webp', bolt: '/assets/portrait-bolt.webp', pixel: '/assets/portrait-pixel.webp', echo: '/assets/portrait-echo.webp', nova: '/assets/portrait-nova.webp', sage: '/assets/portrait-sage.webp' },
     sprites: '/assets/sprites.webp',
@@ -324,7 +325,7 @@
 
   /* ============================ Pemuatan aset ============================ */
   const assets = {
-    background: null, sprites: null, spriteCells: null,
+    background: null, roomBackgrounds: {}, sprites: null, spriteCells: null,
     portraits: [null, null, null], walk: [null, null, null], walkCells: [null, null, null],
     idle: [null, null, null], idleCells: [null, null, null], props: null, propCells: null, portraitOverrides: {},
     loading: false,
@@ -427,6 +428,7 @@
     assets.loading = true;
     const load = (src, done) => { const img = new Image(); img.onload = () => done(img); img.onerror = () => {}; img.src = src; };
     load(ASSET_FILES.background, (img) => { assets.background = img; });
+    Object.entries(ASSET_FILES.roomBackgrounds).forEach(([room, src]) => load(src, (img) => { assets.roomBackgrounds[room] = img; }));
     load(ASSET_FILES.sprites, (img) => {
       const processed = keyOutWhite(img);
       assets.sprites = processed.canvas;
@@ -515,13 +517,7 @@
     ctx.beginPath(); ctx.ellipse(p.x, p.y + 4, 24 * scale * shadowScale, 7 * scale * shadowScale, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(30,20,10,0.35)'; ctx.fill();
     let drawn = false;
-    const portraitOverride = assets.portraitOverrides && assets.portraitOverrides[agent.id];
-    if (portraitOverride && !p.moving) {
-      const width = height * 0.72;
-      ctx.save(); ctx.beginPath(); ctx.roundRect(p.x - width / 2, feetY - height, width, height, 12); ctx.clip();
-      ctx.drawImage(portraitOverride, p.x - width / 2, feetY - height, width, height);
-      ctx.restore(); drawn = true;
-    } else if (asset && walking) {
+    if (asset && walking) {
       const cell = assets.walkCells[choice.sheet][choice.row][choice.frame];
       const width = height * (cell.w / cell.h);
       ctx.save(); ctx.translate(p.x, feetY);
@@ -691,7 +687,8 @@
   }
   function drawWorld(now, dt) {
     ctx.save(); applyCamera();
-    if (assets.background) ctx.drawImage(assets.background, 0, 0, W, H);
+    const roomBg = assets.roomBackgrounds[currentRoom] || assets.background;
+    if (roomBg) ctx.drawImage(roomBg, 0, 0, W, H);
     else {
       const grad = ctx.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, '#f3e5c3'); grad.addColorStop(1, '#d9c49a');
