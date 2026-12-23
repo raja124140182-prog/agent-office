@@ -25,7 +25,7 @@
   const ASSET_FILES = {
     background: '/assets/office-empty.webp',
     props: '/assets/props.webp',
-    portraitOverrides: { aegis: '/assets/portrait-aegis.webp', kai: '/assets/portrait-kai.webp', bolt: '/assets/portrait-bolt.webp', pixel: '/assets/portrait-pixel.webp', echo: '/assets/portrait-echo.webp', nova: '/assets/portrait-nova.webp' },
+    portraitOverrides: { aegis: '/assets/portrait-aegis.webp', kai: '/assets/portrait-kai.webp', bolt: '/assets/portrait-bolt.webp', pixel: '/assets/portrait-pixel.webp', echo: '/assets/portrait-echo.webp', nova: '/assets/portrait-nova.webp', sage: '/assets/portrait-sage.webp' },
     sprites: '/assets/sprites.webp',
     portraits: ['/assets/portraits-1.webp', '/assets/portraits-2.webp', '/assets/portraits-3.webp'],
     walk: ['/assets/walk-1.webp', '/assets/walk-2.webp', '/assets/walk-3.webp'],
