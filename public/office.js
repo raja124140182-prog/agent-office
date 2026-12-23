@@ -100,7 +100,7 @@
       out.push({ kind: a.department === 'design' ? 'deskPink' : 'deskBlue', x: d.x + 34, y: d.y - 6, h: 86, deskFor: a.id });
       out.push({ kind: 'chair', x: d.x - 26, y: d.y + 4, h: 72, chairFor: a.id });
     }
-    return out.concat(LOUNGE_PROPS);
+    return out.concat(currentRoom !== 'all' && ROOM_LAYOUTS[currentRoom] ? ROOM_LAYOUTS[currentRoom].props : LOUNGE_PROPS);
   }
   const ROOM_BY_DEPARTMENT = { brain: 'leadership', engineering: 'engineering', research: 'research', design: 'design', ops: 'ops', qa: 'qa', lounge: 'lounge' };
   // Halaman ruangan per divisi: hanya ruangan aktif yang dirender,
@@ -115,6 +115,26 @@
     { id: 'qa', label: 'QA' },
     { id: 'lounge', label: 'Lounge & Server' },
   ];
+  // Tampilan sementara tema siang hangat: latar hangat yang sama,
+  // tetapi tiap ruangan punya tint, aksen, props, dan tata meja sendiri.
+  const ROOM_LAYOUTS = {
+    leadership: { tint: 'rgba(245,197,81,0.14)', accent: '#b45309', props: [{kind:'banner',x:800,y:300,h:110},{kind:'plant',x:250,y:560,h:100},{kind:'lamp',x:1350,y:560,h:110},{kind:'sofa',x:800,y:760,h:92}], desks: [[800,390],[560,470],[1040,470],[380,620],[650,650],[950,650],[1220,620]] },
+    engineering: { tint: 'rgba(20,184,166,0.13)', accent: '#0f766e', props: [{kind:'shelf',x:260,y:430,h:110},{kind:'globe',x:1340,y:430,h:96},{kind:'plant',x:800,y:760,h:92}], desks: [[800,400],[480,560],[1120,560],[620,730],[980,730]] },
+    research: { tint: 'rgba(59,130,246,0.13)', accent: '#1d4ed8', props: [{kind:'books',x:300,y:460,h:80},{kind:'shelf',x:1300,y:450,h:115},{kind:'globe',x:800,y:760,h:96}], desks: [[800,400],[480,560],[1120,560],[620,730],[980,730]] },
+    design: { tint: 'rgba(236,72,153,0.13)', accent: '#be185d', props: [{kind:'banner',x:800,y:300,h:110},{kind:'plant',x:280,y:600,h:100},{kind:'lamp',x:1320,y:600,h:110}], desks: [[800,400],[480,560],[1120,560],[620,730],[980,730]] },
+    ops: { tint: 'rgba(249,115,22,0.13)', accent: '#c2410c', props: [{kind:'shelf',x:280,y:450,h:110},{kind:'coffee',x:1320,y:520,h:76},{kind:'plant',x:800,y:760,h:92}], desks: [[800,400],[480,560],[1120,560],[620,730],[980,730]] },
+    qa: { tint: 'rgba(168,85,247,0.13)', accent: '#7e22ce', props: [{kind:'books',x:300,y:470,h:80},{kind:'banner',x:800,y:300,h:105},{kind:'lamp',x:1300,y:600,h:108}], desks: [[800,400],[480,560],[1120,560],[620,730],[980,730]] },
+    lounge: { tint: 'rgba(34,197,94,0.12)', accent: '#15803d', props: LOUNGE_PROPS, desks: [] },
+  };
+  const ROOM_MEMBERS = {
+    leadership: ['nova','echo','kai','sage','pixel','bolt','aegis'],
+    engineering: ['kai','rin','dev','rex','neo'],
+    research: ['sage','atlas','ivy','leo','quinn'],
+    design: ['pixel','muse','ari','noa','skye'],
+    ops: ['bolt','mira','zen','pio','orion'],
+    qa: ['aegis','lumen','vera','jin','tess'],
+    lounge: [],
+  };
   let currentRoom = 'all';
   function setRoom(room) {
     currentRoom = ROOMS.some((r) => r.id === room) ? room : 'all';
@@ -124,12 +144,17 @@
     if (!agent || !room || room === 'all') return true;
     if (room === 'leadership') return agent.isHead || agent.department === 'brain';
     if (room === 'lounge') return false;
-    return ROOM_BY_DEPARTMENT[agent.department] === room && !agent.isHead;
+    return ROOM_BY_DEPARTMENT[agent.department] === room;
   }
   function visibleAgents(agents, room) {
     return (agents || []).filter((a) => agentInRoom(a, room || currentRoom));
   }
   function deskOf(agent) {
+    if (agent && currentRoom !== 'all' && ROOM_LAYOUTS[currentRoom]) {
+      const idx = (ROOM_MEMBERS[currentRoom] || []).indexOf(agent.id);
+      const pos = ROOM_LAYOUTS[currentRoom].desks[idx];
+      if (pos) return { x: pos[0], y: pos[1] };
+    }
     if (agent && DESKS[agent.id]) return { ...DESKS[agent.id] };
     if (agent && agent.desk) return { x: agent.desk.x, y: agent.desk.y };
     return { x: 800, y: 470 };
@@ -481,7 +506,13 @@
     ctx.beginPath(); ctx.ellipse(p.x, p.y + 4, 24 * scale * shadowScale, 7 * scale * shadowScale, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(30,20,10,0.35)'; ctx.fill();
     let drawn = false;
-    if (asset && walking) {
+    const portraitOverride = assets.portraitOverrides && assets.portraitOverrides[agent.id];
+    if (portraitOverride && !p.moving) {
+      const width = height * 0.72;
+      ctx.save(); ctx.beginPath(); ctx.roundRect(p.x - width / 2, feetY - height, width, height, 12); ctx.clip();
+      ctx.drawImage(portraitOverride, p.x - width / 2, feetY - height, width, height);
+      ctx.restore(); drawn = true;
+    } else if (asset && walking) {
       const cell = assets.walkCells[choice.sheet][choice.row][choice.frame];
       const width = height * (cell.w / cell.h);
       ctx.save(); ctx.translate(p.x, feetY);
@@ -609,6 +640,7 @@
     if (!state) return;
     const step = (WALK_SPEED * dt) / 1000;
     for (const agent of state.agents || []) {
+      if (!agentInRoom(agent, currentRoom)) continue;
       let p = drawPos.get(agent.id);
       const goal = goalFor(agent);
       if (!p) { const s = deskOf(agent); p = { x: s.x, y: s.y, facing: 1, moving: false }; drawPos.set(agent.id, p); }
@@ -656,6 +688,11 @@
       grad.addColorStop(0, '#f3e5c3'); grad.addColorStop(1, '#d9c49a');
       ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
       text('Memuat kantor…', W / 2, H / 2, '#6b5320', 28, 'center', true);
+    }
+    if (currentRoom !== 'all' && ROOM_LAYOUTS[currentRoom]) {
+      ctx.fillStyle = ROOM_LAYOUTS[currentRoom].tint; ctx.fillRect(0, 0, W, H);
+      rr(620, 54, 360, 54, 14, 'rgba(255,248,234,0.88)', ROOM_LAYOUTS[currentRoom].accent);
+      text(((ROOMS.find((r) => r.id === currentRoom) || {}).label || '').toUpperCase(), 800, 88, ROOM_LAYOUTS[currentRoom].accent, 24, 'center', true);
     }
     if (state) {
       moveDraw(dt, now);
@@ -771,7 +808,7 @@
     _route: { idleGoal, headOf, pathPoints, reportRoute, detectCompletions, goalFor, routes, deskOf },
     _popup: { POPUP_ROOMS, roomOfAgent, expressionFor, reviewSignature, detectReportEvents, shouldShowReport, createReportQueue, EMOTION_BADGES },
     _assets: { AGENT_ORDER, ASSET_FILES, DESKS, PROP_CELLS, LOUNGE_PROPS, propsForAgents, assetFor, deskOf },
-    _rooms: { ROOMS, agentInRoom, visibleAgents, setRoom, getRoom: () => currentRoom },
+    _rooms: { ROOMS, ROOM_LAYOUTS, ROOM_MEMBERS, agentInRoom, visibleAgents, setRoom, getRoom: () => currentRoom },
     _walk: { WALK_FRAME_MS, WALK_FRAMES, IDLE_FRAME_MS, IDLE_FRAMES, SPRITE_HEIGHT, walkFrameAt, idleFrameAt, spriteChoice, segmentCells },
   };
   if (typeof window !== 'undefined') window.Office = api;

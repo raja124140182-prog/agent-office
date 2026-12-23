@@ -682,7 +682,7 @@ input:focus, select:focus, textarea:focus { border-color: rgba(2, 132, 199, 0.6)
   left: 50%; bottom: 14px;
   transform: translateX(-50%);
   z-index: 4;
-  display: flex; gap: 16px; align-items: flex-end;
+  display: flex; gap: 16px; align-items: stretch; overflow: hidden;
   width: min(780px, calc(100% - 28px));
   padding: 16px 20px 14px 14px;
   background: linear-gradient(180deg, rgba(23, 34, 56, 0.90), rgba(10, 17, 32, 0.92));
@@ -700,11 +700,11 @@ input:focus, select:focus, textarea:focus { border-color: rgba(2, 132, 199, 0.6)
   from { opacity: 0; transform: translate(-50%, 16px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
-/* Potret besar menjulang di kiri atas kotak dialog, seperti dialog game */
+/* Potret dialog game terkurung penuh di dalam template */
 .report-popup-portrait {
-  flex: 0 0 auto; align-self: flex-end;
-  width: 186px; height: 236px;
-  margin-top: -78px;
+  flex: 0 0 auto; align-self: center;
+  width: 132px; height: 168px; max-height: 100%;
+  margin: 0;
   border: 2px solid rgba(245, 197, 81, 0.75); border-radius: 12px;
   overflow: hidden; background: #fff8ea;
   box-shadow: 0 16px 36px rgba(8, 15, 30, 0.55), inset 0 0 0 2px rgba(255, 255, 255, 0.65);
@@ -760,7 +760,7 @@ input:focus, select:focus, textarea:focus { border-color: rgba(2, 132, 199, 0.6)
 }
 @media (max-width: 700px) {
   .report-popup { gap: 11px; padding: 12px; bottom: 10px; }
-  .report-popup-portrait { width: 112px; height: 142px; margin-top: -42px; }
+  .report-popup-portrait { width: 96px; height: 124px; margin: 0; }
   .report-popup-body { min-height: 104px; }
   .report-popup-text { font-size: 14px; min-height: 42px; }
   .report-popup-name { font-size: 15px; }
