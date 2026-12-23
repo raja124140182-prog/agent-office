@@ -380,6 +380,7 @@ textarea { resize: vertical; }
 .status.blocked { background: #64748b; }
 .status.failed { background: #dc2626; }
 .status.escalated { background: #b45309; }
+.status.waiting_quota { background: #d97706; }
 .status.cancelled { background: #475569; }
 @keyframes statusPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.25); } }
 

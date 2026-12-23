@@ -225,7 +225,7 @@ class AgentOfficeServer {
         if (!t) return;
         // Menjalankan ulang tugas arsip otomatis membukanya kembali.
         if (t.archivedAt) { t.archivedAt = null; t.archivedReason = null; }
-        if (['done', 'failed', 'review', 'escalated'].includes(t.status)) {
+        if (['done', 'failed', 'review', 'escalated', 'waiting_quota'].includes(t.status)) {
           t.status = 'queued';
           t.result = t.result || '';
           t.completedAt = null;
@@ -238,15 +238,61 @@ class AgentOfficeServer {
           t.qaOffline = false;
           t.escalatedTo = null;
           t.resultTruncated = false;
+          t.quotaRetryAt = null;
+          t.quotaRetryCount = 0;
+          t.quotaWaitReason = '';
+          t.quotaCancelled = false;
         } else if (t.status !== 'in_progress') {
           t.status = 'queued';
+          t.quotaRetryAt = null;
+          t.quotaWaitReason = '';
+          t.quotaCancelled = false;
         }
       });
       // Tugas dependen yang ikut gagal karena tugas ini dibuka kembali (proyek lanjut, bukan ulang dari awal).
       try { engine.reopenDependents(task.id); } catch (err) { console.error('[reopen]', err.message); }
+      try { engine.refreshBlockedTasks(); } catch (err) { console.error('[refreshBlocked]', err.message); }
+      // Jika proyek sudah "done" (mis. partial_failed), buka kembali status proyek agar bisa difinalisasi ulang setelah retry.
+      try {
+        const t2 = store.get().tasks.find((x) => x.id === m[1]);
+        if (t2?.projectId) {
+          store.update((s) => {
+            const p = (s.projects || []).find((x) => x.id === t2.projectId);
+            if (!p || p.status !== 'done') return;
+            p.status = 'executing';
+            p.updatedAt = Date.now();
+            p.finishedAt = null;
+            p.outcome = null;
+            p.failedTaskIds = [];
+            p.report = String(p.report || '') + `\n\n[Retry ${new Date().toLocaleString('id-ID')}] Menjalankan ulang tugas "${t2.title}" (lanjut dari tugas yang belum selesai).`;
+          });
+        }
+      } catch (err) { console.error('[project-reopen]', err.message); }
       engine.processTask(task.id).catch(() => {});
       this.sendState();
       return this.send(res, 200, { ok: true });
+    }
+
+    if ((m = p.match(/^\/api\/task\/([^/]+)\/cancel-quota-retry$/)) && method === 'POST') {
+      let found = null;
+      store.update((s) => {
+        const t = (s.tasks || []).find((x) => x.id === m[1]);
+        if (!t) return;
+        t.quotaCancelled = true;
+        t.quotaRetryAt = null;
+        if (t.status === 'waiting_quota') {
+          t.status = 'failed';
+          t.completedAt = Date.now();
+          t.blockedReason = 'Retry otomatis kuota dibatalkan pengguna.';
+          t.result = (String(t.result || '').trim() ? String(t.result).trim() + '\n\n' : '')
+            + '[Menunggu kuota dibatalkan pengguna] Retry otomatis dibatalkan. Jalankan ulang manual setelah kuota pulih (tanpa mengulang proyek dari awal).';
+        }
+        found = t;
+      });
+      if (!found) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      try { engine.refreshBlockedTasks(); } catch {}
+      this.sendState();
+      return this.send(res, 200, { ok: true, task: found });
     }
 
     if ((m = p.match(/^\/api\/task\/([^/]+)\/archive$/)) && method === 'POST') {

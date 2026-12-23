@@ -5,6 +5,7 @@ const tests = [
   { name: 'syntax-check', cmd: process.execPath, args: ['--check', 'lib/engine.js'], },
   { name: 'syntax-check-store', cmd: process.execPath, args: ['--check', 'lib/store.js'], },
   { name: 'syntax-check-tools', cmd: process.execPath, args: ['--check', 'lib/tools.js'], },
+  { name: 'syntax-check-ollama', cmd: process.execPath, args: ['--check', 'lib/ollama.js'], },
   { name: 'syntax-check-server', cmd: process.execPath, args: ['--check', 'server.js'], },
   { name: 'unit-hardening', cmd: process.execPath, args: ['tests/unit-hardening-test.js'] },
   { name: 'project-intake', cmd: process.execPath, args: ['tests/project-intake-test.js'] },
@@ -12,6 +13,8 @@ const tests = [
   { name: 'audit-internal', cmd: process.execPath, args: ['tests/audit-internal-test.js'] },
   { name: 'server-routes', cmd: process.execPath, args: ['tests/server-routes-test.js'] },
   { name: 'recovery-archive', cmd: process.execPath, args: ['tests/recovery-archive-test.js'] },
+  { name: 'server-files-delete', cmd: process.execPath, args: ['tests/server-files-delete-test.js'] },
+  { name: 'quota-wait-retry', cmd: process.execPath, args: ['tests/quota-wait-test.js'] },
 ];
 
 let failed = 0;

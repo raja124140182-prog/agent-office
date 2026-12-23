@@ -293,31 +293,36 @@
           `<div class="step ${s.ok ? 'ok' : 'bad'}">&gt; ${esc(s.tool)} ${esc(JSON.stringify(s.args).slice(0, 90))}<br>${esc((s.output || '').slice(0, 180))}</div>`
         ).join('');
 
+        const quotaEta = t.status === 'waiting_quota' && t.quotaRetryAt ? new Date(t.quotaRetryAt).toLocaleString('id-ID') : null;
+        const statusLabel = t.status === 'waiting_quota' ? 'menunggu kuota' : String(t.status || '').replace('_', ' ');
         return `<div class="task ${ui.closedTasks.has(t.id) ? '' : 'open'}" data-id="${t.id}" style="--dept:${dep.color}">
           <div class="task-title">${esc(t.title)}</div>
           <div class="task-meta">
-            <span class="status ${t.status}">${esc(t.status.replace('_', ' '))}</span>
+            <span class="status ${t.status}">${esc(statusLabel)}</span>
             <span>${esc(deptName(t.department))}</span>
             <span>• ${esc(who?.name || '?')}</span>
             <span>• ${fmtTime(t.createdAt)}</span>
             ${t.parentId ? '<span>• sub-tugas</span>' : ''}
             ${t.model ? `<span>• model: ${esc(t.model)}</span>` : ''}
+            ${t.status === 'waiting_quota' ? `<span>⏳ retry otomatis: ${esc(quotaEta || 'segera')}</span>` : ''}
           </div>
           <div class="task-detail">
             ${t.description ? `<p>${esc(t.description)}</p>` : ''}
             ${t.blockedReason ? `<p class=\"tool-request\"><b>Blocked:</b> ${esc(t.blockedReason)}</p>` : ''}
+            ${t.status === 'waiting_quota' ? `<p class=\"tool-request\"><b>Menunggu kuota (429):</b> ${esc(t.quotaWaitReason || 'Semua model kena limit kuota.')}<br><b>Percobaan otomatis:</b> ${Number(t.quotaRetryCount || 0)}/6<br><b>Perkiraan retry berikutnya:</b> ${esc(quotaEta || 'menunggu jadwal')}<br><i>Tugas akan dilanjutkan otomatis dari tugas yang belum selesai (bukan mengulang proyek dari awal). Anda bisa membatalkan retry otomatis.</i></p>` : ''}
             ${steps || ''}
             ${(t.missingTools || []).length ? `<p class=\"tool-request\"><b>Tool dibutuhkan (belum tersedia):</b><br>${t.missingTools.map((m) => `${esc(m.name)} - ${esc(m.reason)}`).join('<br>')}</p>` : ''}
             ${t.review ? `<p><b>QA (${esc(ui.state.agents.find((a) => a.id === t.review.reviewer)?.name || t.review.reviewer)}):</b> ${esc(t.review.note)}${t.review.qaOffline ? ' <i>(QA offline)</i>' : ''}</p>` : ''}
             ${t.result ? `<p><b>Hasil:</b><br>${renderRich(t.result)}</p>` : ''}
             ${t.status === 'done' && t.result ? `<button class=\"btn tiny result-view\" data-id=\"${t.id}\">Buka hasil lengkap</button>` : ''}
-            ${['failed', 'queued', 'blocked', 'escalated'].includes(t.status) ? `<button class=\"btn tiny ghost retry\" data-id=\"${t.id}\">Jalankan ulang</button>` : ''}
+            ${['failed', 'queued', 'blocked', 'escalated', 'waiting_quota'].includes(t.status) ? `<button class=\"btn tiny ghost retry\" data-id=\"${t.id}\">Jalankan ulang</button>` : ''}
+            ${t.status === 'waiting_quota' ? `<button class=\"btn tiny ghost cancel-quota-retry\" data-id=\"${t.id}\">Batalkan retry otomatis</button>` : ''}
             ${['done', 'failed', 'escalated'].includes(t.status) ? `<button class=\"btn tiny ghost revise\" data-id=\"${t.id}\">Revisi</button>` : ''}
-            <button class="btn tiny ghost task-archive" data-id="${t.id}" title="Pindahkan ke arsip (tidak menghapus)">🗄 Arsipkan</button>
+            <button class="btn tiny ghost task-archive" data-id="${t.id}" title="Pindahkan ke arsip (tidak menghapus)">dY-, Arsipkan</button>
             <button class="btn tiny ghost task-delete" data-id="${t.id}">Hapus tugas</button>
           </div>
         </div>`;
-      }).join('');
+            }).join('');
 
       return `<div class="task-folder ${open ? 'open' : ''}" data-folder="${esc(k)}" style="--dept:${depColor}">
         <div class="folder-head"><span class="folder-caret">${open ? '▾' : '▸'}</span><span class="folder-icon">${f.icon}</span><b>${esc(f.label)}</b><span class="count">${items.length}</span></div>
@@ -716,19 +721,59 @@
   }
 
   /* ============================== File Browser ============================ */
+  function setFileSelection(path, isDir) {
+    ui.selectedFile = path || null;
+    ui.selectedFileIsDir = !!isDir;
+    const del = $('#file-delete');
+    if (del) del.disabled = !ui.selectedFile;
+    const open = $('#file-open');
+    if (open) open.disabled = !ui.selectedFile;
+    $$('#file-list .file-row').forEach((el) => el.classList.toggle('selected', el.dataset.path === ui.selectedFile));
+  }
+
+  async function openFileSelection(rowOrPath) {
+    const row = typeof rowOrPath === 'string'
+      ? Array.from($$('#file-list .file-row')).find((el) => el.dataset.path === rowOrPath)
+      : rowOrPath;
+    if (!row) return;
+    const p = row.dataset.path;
+    const isDir = row.dataset.dir === 'true';
+    if (isDir) { await loadFiles(p); return; }
+    await openFileAt(p);
+  }
+
   async function loadFiles(p) {
     ui.filePath = p;
     ui.selectedFile = null;
+    ui.selectedFileIsDir = false;
     const del = $('#file-delete');
     if (del) del.disabled = true;
+    const open = $('#file-open');
+    if (open) open.disabled = true;
     const res = await API.get('/api/files?path=' + encodeURIComponent(p));
     $('#file-path').textContent = res.path || '.';
     $('#file-list').innerHTML = res.ok
       ? (res.items.length ? res.items.map((i) => {
-        const child = (p === '.' ? '' : p + '/') + i.name;
-        return `<div class="file-row" data-name="${esc(i.name)}" data-dir="${i.dir}" data-path="${esc(child)}"><span class="ic">${i.dir ? '📁' : '📄'}</span><span class="nm">${esc(i.name)}</span><button class="row-del" data-del="${esc(child)}" data-dir="${i.dir}" title="Hapus file/folder ini">🗑</button></div>`;
-      }).join('') : '<div class="empty">Folder kosong</div>')
-      : `<div class="empty">${esc(res.error)}</div>`;
+          const full = (p === '.' ? '' : p + '/') + i.name;
+          return `
+        <div class="file-row" data-path="${esc(full)}" data-dir="${i.dir}" data-name="${esc(i.name)}" title="Klik untuk memilih, klik dua kali untuk membuka">
+          <span class="file-icon">${i.dir ? '📁' : '📄'}</span>
+          <span class="file-name">${esc(i.name)}</span>
+          <span class="file-tag">${i.dir ? 'folder' : 'file'}</span>
+          <button class="btn tiny ghost danger-text" data-del="${esc(full)}" data-dir="${i.dir}" title="Hapus">🗑</button>
+        </div>`;
+        }).join('') : '<p class="hint">Folder kosong.</p>')
+      : `<p class="hint">Gagal baca: ${esc(res.error)}</p>`;
+  }
+
+  function setDockSelection(path, isDir) {
+    ui.dockSelected = path || null;
+    ui.dockSelectedIsDir = !!isDir;
+    $('#file-modal-download').disabled = !ui.dockSelected || !!isDir;
+    $('#file-modal-delete').disabled = !ui.dockSelected;
+    const open = $('#file-modal-open');
+    if (open) open.disabled = !ui.dockSelected;
+    $$('#file-modal-list .file-row').forEach((el) => el.classList.toggle('selected', el.dataset.path === ui.dockSelected));
   }
 
   async function loadDockFiles(p) {
@@ -736,30 +781,40 @@
     const res = await API.get('/api/files?path=' + encodeURIComponent(p));
     $('#file-modal-path').textContent = res.path || '.';
     $('#file-modal-list').innerHTML = res.ok
-      ? (res.items.length
-        ? res.items.map((i) => {
-          const child = (p === '.' ? '' : p + '/') + i.name;
-          return `<div class="file-row" data-name="${esc(i.name)}" data-dir="${i.dir}" data-path="${esc(child)}"><span class="ic">${i.dir ? '📁' : '📄'}</span><span class="nm">${esc(i.name)}</span><button class="row-del" data-del="${esc(child)}" data-dir="${i.dir}" title="Hapus file/folder ini">🗑</button></div>`;
-        }).join('')
-        : '<div class="empty">Folder kosong</div>')
-      : `<div class="empty">${esc(res.error)}</div>`;
+      ? (res.items.length ? res.items.map((i) => {
+          const full = (p === '.' ? '' : p + '/') + i.name;
+          return `
+        <div class="file-row" data-path="${esc(full)}" data-dir="${i.dir}" data-name="${esc(i.name)}" title="Klik untuk memilih, klik dua kali untuk membuka">
+          <span class="file-icon">${i.dir ? '📁' : '📄'}</span>
+          <span class="file-name">${esc(i.name)}</span>
+          <button class="btn tiny ghost danger-text" data-del="${esc(full)}" data-dir="${i.dir}" title="Hapus">🗑</button>
+        </div>`;
+        }).join('') : '<p class="hint">Folder kosong.</p>')
+      : `<p class="hint">Gagal baca: ${esc(res.error)}</p>`;
     ui.dockSelected = null;
+    ui.dockSelectedIsDir = false;
     $('#file-modal-download').disabled = true;
     $('#file-modal-delete').disabled = true;
+    const openBtn = $('#file-modal-open');
+    if (openBtn) openBtn.disabled = true;
     $('#file-modal-preview').innerHTML = '<p class="hint">Pilih file untuk melihat isinya.</p>';
   }
 
   async function previewDockFile(row) {
-    ui.dockSelected = row.dataset.path;
-    $$('#file-modal-list .file-row').forEach((el) => el.classList.toggle('selected', el === row));
-    $('#file-modal-download').disabled = false;
-    $('#file-modal-delete').disabled = false;
-
-    if (row.dataset.dir === 'true') {
-      await loadDockFiles(ui.dockSelected);
+    if (!row) return;
+    const isDir = row.dataset.dir === 'true';
+    setDockSelection(row.dataset.path, isDir);
+    if (isDir) {
+      $('#file-modal-preview').innerHTML = '<p class="hint">Folder dipilih. Klik dua kali atau tekan Buka untuk masuk.</p>';
       return;
     }
+    await renderDockPreview(row.dataset.path, row.dataset.name || row.dataset.path);
+  }
 
+  async function renderDockPreview(rel, name) {
+    ui.dockSelected = rel;
+    ui.dockSelectedIsDir = false;
+    setDockSelection(rel, false);
     const preview = $('#file-modal-preview');
     const ext = (row.dataset.name.split('.').pop() || '').toLowerCase();
     if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) {
@@ -773,13 +828,32 @@
       : `Gagal membuka: ${res.error}`;
   }
 
+  async function openDockSelection(pathArg) {
+    const rel = pathArg || ui.dockSelected;
+    if (!rel) return;
+    const row = Array.from($$('#file-modal-list .file-row')).find((el) => el.dataset.path === rel);
+    const isDir = row ? row.dataset.dir === 'true' : !!ui.dockSelectedIsDir;
+    if (isDir) {
+      await loadDockFiles(rel);
+      return;
+    }
+    await renderDockPreview(rel, row?.dataset.name || rel.split(/[\\/]/).pop() || rel);
+  }
+
   async function openFileAt(rel) {
     $('#file-modal').hidden = false;
     const parts = rel.split(/[\\/]/);
     parts.pop();
     await loadDockFiles(parts.join('/') || '.');
     const row = Array.from($$('#file-modal-list .file-row')).find((el) => el.dataset.path === rel);
-    if (row) await previewDockFile(row);
+    if (row) {
+      if (row.dataset.dir === 'true') {
+        setDockSelection(rel, true);
+        await openDockSelection(rel);
+      } else {
+        await renderDockPreview(rel, row.dataset.name || rel);
+      }
+    }
   }
 
   async function createFolder(base) {
@@ -876,10 +950,15 @@
     $('#file-modal-mkdir').addEventListener('click', async () => {
       if (await createFolder(ui.dockFilePath)) await loadDockFiles(ui.dockFilePath);
     });
+    $('#file-modal-open').addEventListener('click', async () => {
+      if (!ui.dockSelected) return;
+      await openDockSelection(ui.dockSelected);
+    });
     $('#file-modal-delete').addEventListener('click', async () => {
       if (!ui.dockSelected) return;
       const row = Array.from($$('#file-modal-list .file-row')).find((el) => el.dataset.path === ui.dockSelected);
-      if (await deletePath(ui.dockSelected, row?.dataset.dir === 'true')) await loadDockFiles(ui.dockFilePath);
+      const isDir = row ? row.dataset.dir === 'true' : !!ui.dockSelectedIsDir;
+      if (await deletePath(ui.dockSelected, isDir)) await loadDockFiles(ui.dockFilePath);
     });
     $('#file-modal-list').addEventListener('click', async (e) => {
       const del = e.target.closest('[data-del]');
@@ -890,6 +969,11 @@
       }
       const row = e.target.closest('.file-row');
       if (row) previewDockFile(row);
+    });
+    $('#file-modal-list').addEventListener('dblclick', async (e) => {
+      const row = e.target.closest('.file-row');
+      if (!row || e.target.closest('[data-del]')) return;
+      await openDockSelection(row.dataset.path);
     });
     $('#file-modal-download').addEventListener('click', () => {
       if (!ui.dockSelected) return;
@@ -1421,10 +1505,15 @@
     $('#file-mkdir').addEventListener('click', async () => {
       if (await createFolder(ui.filePath)) await loadFiles(ui.filePath);
     });
+    $('#file-open').addEventListener('click', async () => {
+      if (!ui.selectedFile) return;
+      await openFileSelection(ui.selectedFile);
+    });
     $('#file-delete').addEventListener('click', async () => {
       if (!ui.selectedFile) return;
       const row = Array.from($$('#file-list .file-row')).find((el) => el.dataset.path === ui.selectedFile);
-      if (await deletePath(ui.selectedFile, row?.dataset.dir === 'true')) await loadFiles(ui.filePath);
+      const isDir = row ? row.dataset.dir === 'true' : !!ui.selectedFileIsDir;
+      if (await deletePath(ui.selectedFile, isDir)) await loadFiles(ui.filePath);
     });
     $('#file-list').addEventListener('click', async (e) => {
       const del = e.target.closest('[data-del]');
@@ -1435,17 +1524,14 @@
       }
       const row = e.target.closest('.file-row');
       if (!row) return;
-      $$('#file-list .file-row').forEach((el) => el.classList.toggle('selected', el === row));
-      if (row.dataset.dir === 'true') {
-        ui.selectedFile = null;
-        $('#file-delete').disabled = true;
-        loadFiles(row.dataset.path);
-      } else {
-        ui.selectedFile = row.dataset.path;
-        $('#file-delete').disabled = false;
-        openFileAt(row.dataset.path);
-      }
+      setFileSelection(row.dataset.path, row.dataset.dir === 'true');
     });
+    $('#file-list').addEventListener('dblclick', async (e) => {
+      const row = e.target.closest('.file-row');
+      if (!row || e.target.closest('[data-del]')) return;
+      await openFileSelection(row);
+    });
+
   }
 
   /* ================================ Init ================================== */
