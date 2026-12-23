@@ -7,6 +7,8 @@ const tests = [
   { name: 'syntax-check-tools', cmd: process.execPath, args: ['--check', 'lib/tools.js'], },
   { name: 'syntax-check-ollama', cmd: process.execPath, args: ['--check', 'lib/ollama.js'], },
   { name: 'syntax-check-server', cmd: process.execPath, args: ['--check', 'server.js'], },
+  { name: 'syntax-check-app', cmd: process.execPath, args: ['--check', 'public/app.js'], },
+  { name: 'ui-dom-contract', cmd: process.execPath, args: ['tests/ui-dom-contract-test.js'] },
   { name: 'unit-hardening', cmd: process.execPath, args: ['tests/unit-hardening-test.js'] },
   { name: 'project-intake', cmd: process.execPath, args: ['tests/project-intake-test.js'] },
   { name: 'tool-report', cmd: process.execPath, args: ['tests/tool-report-test.js'] },

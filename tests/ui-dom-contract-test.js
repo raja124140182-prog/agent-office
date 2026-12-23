@@ -1,0 +1,30 @@
+'use strict';
+
+/**
+ * Tes kontrak DOM frontend: semua ID yang diakses lewat $('#id') di app.js
+ * harus ada di index.html. ID yang hilang membuat bind() melempar TypeError
+ * dan menghentikan seluruh inisialisasi UI (ticker "Menyiapkan kantor",
+ * ruangan/daftar tim kosong) meski server & /api/state sehat.
+ */
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..');
+const app = fs.readFileSync(path.join(ROOT, 'public/app.js'), 'utf8');
+const html = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
+
+const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+const refIds = new Set([...app.matchAll(/\$\('#([A-Za-z0-9_-]+)'\)/g)].map((m) => m[1]));
+
+assert.ok(refIds.size > 50, `jumlah referensi ID terlalu sedikit (${refIds.size}), pola regex mungkin rusak`);
+const missing = [...refIds].filter((id) => !htmlIds.has(id)).sort();
+assert.deepEqual(missing, [], `ID yang dipakai app.js tapi hilang di index.html: ${missing.join(', ')}`);
+
+// Tombol yang wajib ada agar bind() & aksi file tidak gagal.
+for (const required of ['file-open', 'file-delete', 'file-modal-open', 'file-modal-delete', 'office', 'ticker', 'team-grid']) {
+  assert.ok(htmlIds.has(required), `ID wajib hilang: #${required}`);
+}
+
+console.log(`OK  - kontrak DOM: ${refIds.size} referensi ID di app.js tersedia di index.html`);
