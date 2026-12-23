@@ -32,11 +32,17 @@ function request(method, urlPath, body) {
       },
     }, (res) => {
       let raw = '';
-      res.on('data', (c) => { raw += c; });
+      const chunks = [];
+      res.on('data', (c) => { raw += c; chunks.push(c); });
       res.on('end', () => {
         let parsed = null;
         try { parsed = JSON.parse(raw); } catch { parsed = raw; }
-        resolve({ status: res.statusCode, body: parsed });
+        resolve({
+          status: res.statusCode,
+          headers: res.headers,
+          body: parsed,
+          bytes: Buffer.concat(chunks).length,
+        });
       });
     });
     req.on('error', reject);
@@ -170,6 +176,30 @@ async function main() {
     assert.equal(createdTask.model, 'oc/deepseek-v4.1-flash-free', 'model per tugas tersimpan');
     const agentsAfter = (await request('GET', '/api/state')).body.agents.map((a) => `${a.id}:${a.model}`).join('|');
     assert.equal(agentsAfter, agentsBefore, 'mapping model per agen tidak berubah');
+
+    // Aset .webp dari public/assets harus disajikan dengan content-type image/webp.
+    const assetsDir = path.join(ROOT, 'public', 'assets');
+    const createdAssetsDir = !fs.existsSync(assetsDir);
+    fs.mkdirSync(assetsDir, { recursive: true });
+    const probeName = '_route-probe.webp';
+    const probePath = path.join(assetsDir, probeName);
+    const hadProbe = fs.existsSync(probePath);
+    if (!hadProbe) {
+      // Header RIFF....WEBP + isi dummy: cukup untuk menguji MIME & penyajian statis.
+      fs.writeFileSync(probePath, Buffer.concat([
+        Buffer.from('RIFF'), Buffer.from([0x24, 0, 0, 0]), Buffer.from('WEBP'),
+        Buffer.from('VP8L'), Buffer.from([0, 0, 0, 0]),
+      ]));
+    }
+    try {
+      const webp = await request('GET', `/assets/${probeName}`);
+      assert.equal(webp.status, 200, 'GET /assets/*.webp harus 200');
+      assert.equal(String(webp.headers['content-type'] || '').toLowerCase(), 'image/webp', 'content-type .webp harus image/webp');
+      assert.ok(webp.bytes > 0, 'isi berkas .webp tersaji');
+    } finally {
+      if (!hadProbe) { try { fs.unlinkSync(probePath); } catch {} }
+      if (createdAssetsDir) { try { fs.rmdirSync(assetsDir); } catch {} }
+    }
 
     console.log('OK  - rute API server berjalan tanpa error (isolated)');
   } finally {
