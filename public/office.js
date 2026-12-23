@@ -32,35 +32,35 @@
 
   // Penampilan khas tiap agen (konsisten per id, bukan hanya warna divisi).
   // hairStyle: short|long|fringe|mohawk|bun|curly|ponytail|spiky|bob|shaved
-  // outfit: suit|hoodie|vest|labcoat|sweater|jacket|shirt
+  // outfit: suit|hoodie|vest|labcoat|sweater|jacket|shirt; fem/eyes: gaya anime cantik/ganteng
   const LOOKS = {
-    nova:   { skin: '#e8b48c', hair: '#2b2118', hairStyle: 'short',    outfit: 'suit',    cloth: '#1e3a5f', inner: '#ffffff', acc: 'tie',        accColor: '#b91c1c' },
-    echo:   { skin: '#f7d7b8', hair: '#5b3a24', hairStyle: 'bun',      outfit: 'shirt',   cloth: '#0f766e', inner: '#ecfdf5', acc: 'headset',    accColor: '#334155' },
-    kai:    { skin: '#c98d64', hair: '#141414', hairStyle: 'spiky',    outfit: 'hoodie',  cloth: '#166534', inner: '#dcfce7', acc: 'none',       accColor: '#facc15' },
-    sage:   { skin: '#f3c9a4', hair: '#6b7280', hairStyle: 'short',    outfit: 'sweater', cloth: '#1d4ed8', inner: '#dbeafe', acc: 'glasses',    accColor: '#1f2937', beard: '#6b7280' },
-    pixel:  { skin: '#f7d7b8', hair: '#7c2d12', hairStyle: 'bob',      outfit: 'sweater', cloth: '#db2777', inner: '#fdf2f8', acc: 'beret',      accColor: '#9d174d' },
-    bolt:   { skin: '#a9714b', hair: '#141414', hairStyle: 'shaved',   outfit: 'vest',    cloth: '#ea580c', inner: '#334155', acc: 'cap',        accColor: '#9a3412' },
-    aegis:  { skin: '#e8b48c', hair: '#3b2a20', hairStyle: 'short',    outfit: 'jacket',  cloth: '#5b21b6', inner: '#ede9fe', acc: 'badge',      accColor: '#f59e0b' },
-    rin:    { skin: '#f3c9a4', hair: '#0f766e', hairStyle: 'ponytail', outfit: 'hoodie',  cloth: '#0e7490', inner: '#ecfeff', acc: 'earring',    accColor: '#facc15' },
-    dev:    { skin: '#c98d64', hair: '#20263f', hairStyle: 'curly',    outfit: 'shirt',   cloth: '#14532d', inner: '#f0fdf4', acc: 'glasses',    accColor: '#111827', beard: '#20263f' },
-    rex:    { skin: '#f7d7b8', hair: '#b45309', hairStyle: 'spiky',    outfit: 'jacket',  cloth: '#15803d', inner: '#fef9c3', acc: 'neckphones', accColor: '#111827' },
-    neo:    { skin: '#e8b48c', hair: '#6d28d9', hairStyle: 'fringe',   outfit: 'hoodie',  cloth: '#4c1d95', inner: '#ede9fe', acc: 'headphones', accColor: '#111827' },
-    atlas:  { skin: '#a9714b', hair: '#141414', hairStyle: 'short',    outfit: 'vest',    cloth: '#0369a1', inner: '#e0f2fe', acc: 'cap',        accColor: '#075985' },
-    ivy:    { skin: '#f7d7b8', hair: '#166534', hairStyle: 'long',     outfit: 'sweater', cloth: '#65a30d', inner: '#f7fee7', acc: 'flower',     accColor: '#f472b6' },
-    leo:    { skin: '#c98d64', hair: '#3b2a20', hairStyle: 'short',    outfit: 'shirt',   cloth: '#1e40af', inner: '#eff6ff', acc: 'glasses',    accColor: '#78350f', beard: '#3b2a20' },
-    quinn:  { skin: '#f3c9a4', hair: '#111827', hairStyle: 'bob',      outfit: 'jacket',  cloth: '#0f766e', inner: '#f0fdfa', acc: 'book',       accColor: '#0f766e' },
-    muse:   { skin: '#a9714b', hair: '#1f130c', hairStyle: 'long',     outfit: 'sweater', cloth: '#be185d', inner: '#fdf2f8', acc: 'earring',    accColor: '#fbbf24' },
-    ari:    { skin: '#f7d7b8', hair: '#92400e', hairStyle: 'bun',      outfit: 'shirt',   cloth: '#ec4899', inner: '#ffffff', acc: 'glasses',    accColor: '#9d174d' },
-    noa:    { skin: '#e8b48c', hair: '#0ea5e9', hairStyle: 'ponytail', outfit: 'jacket',  cloth: '#f59e0b', inner: '#fffbeb', acc: 'palette',    accColor: '#b45309' },
-    skye:   { skin: '#f3c9a4', hair: '#7c3aed', hairStyle: 'curly',    outfit: 'jacket',  cloth: '#7e22ce', inner: '#faf5ff', acc: 'scarf',      accColor: '#facc15' },
-    mira:   { skin: '#c98d64', hair: '#111827', hairStyle: 'ponytail', outfit: 'vest',    cloth: '#c2410c', inner: '#fff7ed', acc: 'wrench',     accColor: '#64748b' },
-    zen:    { skin: '#f3c9a4', hair: '#334155', hairStyle: 'fringe',   outfit: 'hoodie',  cloth: '#9a3412', inner: '#ffedd5', acc: 'headphones', accColor: '#7c2d12' },
-    pio:    { skin: '#f7d7b8', hair: '#b45309', hairStyle: 'spiky',    outfit: 'shirt',   cloth: '#f97316', inner: '#ffffff', acc: 'goggles',    accColor: '#0ea5e9' },
-    orion:  { skin: '#a9714b', hair: '#e5e7eb', hairStyle: 'short',    outfit: 'vest',    cloth: '#475569', inner: '#f1f5f9', acc: 'goggles',    accColor: '#f59e0b', beard: '#e5e7eb' },
-    lumen:  { skin: '#f7d7b8', hair: '#475569', hairStyle: 'bob',      outfit: 'labcoat', cloth: '#f8fafc', inner: '#7c3aed', acc: 'glasses',    accColor: '#334155' },
-    vera:   { skin: '#e8b48c', hair: '#7f1d1d', hairStyle: 'bun',      outfit: 'jacket',  cloth: '#6d28d9', inner: '#f5f3ff', acc: 'magnifier',  accColor: '#38bdf8' },
-    jin:    { skin: '#f3c9a4', hair: '#111827', hairStyle: 'fringe',   outfit: 'hoodie',  cloth: '#5b21b6', inner: '#ede9fe', acc: 'cap',        accColor: '#4c1d95' },
-    tess:   { skin: '#c98d64', hair: '#db2777', hairStyle: 'ponytail', outfit: 'sweater', cloth: '#8b5cf6', inner: '#f5f3ff', acc: 'controller', accColor: '#1f2937' },
+    nova:   { skin: '#e8b48c', hair: '#3a2a1c', hairStyle: 'short',    outfit: 'suit',    cloth: '#1e3a5f', inner: '#ffffff', acc: 'tie',        accColor: '#b91c1c', fem: false, eyes: '#5b3a24' },
+    echo:   { skin: '#f7d7b8', hair: '#6b4226', hairStyle: 'bun',      outfit: 'shirt',   cloth: '#0f766e', inner: '#ecfdf5', acc: 'headset',    accColor: '#334155', fem: true, eyes: '#0f766e' },
+    kai:    { skin: '#c98d64', hair: '#1c2733', hairStyle: 'spiky',    outfit: 'hoodie',  cloth: '#166534', inner: '#dcfce7', acc: 'none',       accColor: '#facc15', fem: false, eyes: '#166534' },
+    sage:   { skin: '#f3c9a4', hair: '#9aa5b1', hairStyle: 'short',    outfit: 'sweater', cloth: '#1d4ed8', inner: '#dbeafe', acc: 'glasses',    accColor: '#1f2937', beard: '#6b7280', fem: false, eyes: '#2563eb' },
+    pixel:  { skin: '#f7d7b8', hair: '#7c2d12', hairStyle: 'bob',      outfit: 'sweater', cloth: '#db2777', inner: '#fdf2f8', acc: 'beret',      accColor: '#9d174d', fem: true, eyes: '#db2777' },
+    bolt:   { skin: '#a9714b', hair: '#141414', hairStyle: 'shaved',   outfit: 'vest',    cloth: '#ea580c', inner: '#334155', acc: 'cap',        accColor: '#9a3412', fem: false, eyes: '#92400e' },
+    aegis:  { skin: '#e8b48c', hair: '#4a2f22', hairStyle: 'short',    outfit: 'jacket',  cloth: '#5b21b6', inner: '#ede9fe', acc: 'badge',      accColor: '#f59e0b', fem: false, eyes: '#7c3aed' },
+    rin:    { skin: '#f3c9a4', hair: '#0f766e', hairStyle: 'ponytail', outfit: 'hoodie',  cloth: '#0e7490', inner: '#ecfeff', acc: 'earring',    accColor: '#facc15', fem: true, eyes: '#0ea5a4' },
+    dev:    { skin: '#c98d64', hair: '#27304d', hairStyle: 'curly',    outfit: 'shirt',   cloth: '#14532d', inner: '#f0fdf4', acc: 'glasses',    accColor: '#111827', beard: '#20263f', fem: false, eyes: '#334155' },
+    rex:    { skin: '#f7d7b8', hair: '#c2611a', hairStyle: 'spiky',    outfit: 'jacket',  cloth: '#15803d', inner: '#fef9c3', acc: 'neckphones', accColor: '#111827', fem: false, eyes: '#d97706' },
+    neo:    { skin: '#e8b48c', hair: '#6d28d9', hairStyle: 'fringe',   outfit: 'hoodie',  cloth: '#4c1d95', inner: '#ede9fe', acc: 'headphones', accColor: '#111827', fem: false, eyes: '#8b5cf6' },
+    atlas:  { skin: '#a9714b', hair: '#141414', hairStyle: 'short',    outfit: 'vest',    cloth: '#0369a1', inner: '#e0f2fe', acc: 'cap',        accColor: '#075985', fem: false, eyes: '#0369a1' },
+    ivy:    { skin: '#f7d7b8', hair: '#166534', hairStyle: 'long',     outfit: 'sweater', cloth: '#65a30d', inner: '#f7fee7', acc: 'flower',     accColor: '#f472b6', fem: true, eyes: '#65a30d' },
+    leo:    { skin: '#c98d64', hair: '#3b2a20', hairStyle: 'short',    outfit: 'shirt',   cloth: '#1e40af', inner: '#eff6ff', acc: 'glasses',    accColor: '#78350f', beard: '#3b2a20', fem: false, eyes: '#1d4ed8' },
+    quinn:  { skin: '#f3c9a4', hair: '#1e293b', hairStyle: 'bob',      outfit: 'jacket',  cloth: '#0f766e', inner: '#f0fdfa', acc: 'book',       accColor: '#0f766e', fem: true, eyes: '#0f766e' },
+    muse:   { skin: '#a9714b', hair: '#2a1a12', hairStyle: 'long',     outfit: 'sweater', cloth: '#be185d', inner: '#fdf2f8', acc: 'earring',    accColor: '#fbbf24', fem: true, eyes: '#b45309' },
+    ari:    { skin: '#f7d7b8', hair: '#92400e', hairStyle: 'bun',      outfit: 'shirt',   cloth: '#ec4899', inner: '#ffffff', acc: 'glasses',    accColor: '#9d174d', fem: true, eyes: '#db2777' },
+    noa:    { skin: '#e8b48c', hair: '#0ea5e9', hairStyle: 'ponytail', outfit: 'jacket',  cloth: '#f59e0b', inner: '#fffbeb', acc: 'palette',    accColor: '#b45309', fem: true, eyes: '#0284c7' },
+    skye:   { skin: '#f3c9a4', hair: '#7c3aed', hairStyle: 'curly',    outfit: 'jacket',  cloth: '#7e22ce', inner: '#faf5ff', acc: 'scarf',      accColor: '#facc15', fem: true, eyes: '#7c3aed' },
+    mira:   { skin: '#c98d64', hair: '#1f2430', hairStyle: 'ponytail', outfit: 'vest',    cloth: '#c2410c', inner: '#fff7ed', acc: 'wrench',     accColor: '#64748b', fem: true, eyes: '#c2410c' },
+    zen:    { skin: '#f3c9a4', hair: '#3b4a63', hairStyle: 'fringe',   outfit: 'hoodie',  cloth: '#9a3412', inner: '#ffedd5', acc: 'headphones', accColor: '#7c2d12', fem: false, eyes: '#475569' },
+    pio:    { skin: '#f7d7b8', hair: '#d98a3d', hairStyle: 'spiky',    outfit: 'shirt',   cloth: '#f97316', inner: '#ffffff', acc: 'goggles',    accColor: '#0ea5e9', fem: false, eyes: '#ea580c' },
+    orion:  { skin: '#a9714b', hair: '#e5e7eb', hairStyle: 'short',    outfit: 'vest',    cloth: '#475569', inner: '#f1f5f9', acc: 'goggles',    accColor: '#f59e0b', beard: '#e5e7eb', fem: false, eyes: '#64748b' },
+    lumen:  { skin: '#f7d7b8', hair: '#475569', hairStyle: 'bob',      outfit: 'labcoat', cloth: '#f8fafc', inner: '#7c3aed', acc: 'glasses',    accColor: '#334155', fem: true, eyes: '#7c3aed' },
+    vera:   { skin: '#e8b48c', hair: '#7f1d1d', hairStyle: 'bun',      outfit: 'jacket',  cloth: '#6d28d9', inner: '#f5f3ff', acc: 'magnifier',  accColor: '#38bdf8', fem: true, eyes: '#be123c' },
+    jin:    { skin: '#f3c9a4', hair: '#232946', hairStyle: 'fringe',   outfit: 'hoodie',  cloth: '#5b21b6', inner: '#ede9fe', acc: 'cap',        accColor: '#4c1d95', fem: false, eyes: '#4f46e5' },
+    tess:   { skin: '#c98d64', hair: '#db2777', hairStyle: 'ponytail', outfit: 'sweater', cloth: '#8b5cf6', inner: '#f5f3ff', acc: 'controller', accColor: '#1f2937', fem: true, eyes: '#db2777' },
   };
   function lookOf(agent) { return (agent && LOOKS[agent.id]) || null; }
 
@@ -755,7 +755,9 @@
       r(6, -39, 4, 15, hair); r(6, -39, 4, 3, shade(hair.startsWith('#') ? hair : '#333333', 1.4));
       ctx.beginPath(); ctx.arc(7, -40, 3, 0, Math.PI * 2); ctx.fillStyle = hair; ctx.fill();
     }
-    r(-6, -39, 5, 2, 'rgba(255,255,255,0.30)');
+    r(-6, -39, 5, 2, 'rgba(255,255,255,0.34)');
+    r(1, -38.4, 4, 1.5, 'rgba(255,255,255,0.22)');
+    r(-7, -36.4, 3, 1.4, 'rgba(0,0,0,0.20)');
   }
 
   // Pakaian khas per gaya (badan y -25..-9)
@@ -966,21 +968,46 @@
       r(-12, -12 + armSwing, 4, 4, skin); r(8, -12 - armSwing, 4, 4, skin);
       drawOutfit((look && look.outfit) || 'jacket', c, (look && look.inner) || '#eef2ff', (look && look.accColor) || c);
       if (agent.isHead) { r(-7, -22, 3, 3, '#f5c451'); }
-      // Kepala
-      rr(-7, -38, 14, 14, 5, skin, 'rgba(58,47,42,0.35)');
-      // Wajah: mata mengikuti arah, alis, mulut, rona pipi
+      // Kepala anime: wajah ramping berdagu halus, mata besar beriris warna
+      const fem = !!(look && look.fem);
+      const iris = (look && look.eyes) || '#334155';
+      ctx.beginPath();
+      ctx.moveTo(0, -39);
+      ctx.quadraticCurveTo(6.4, -38.6, 7.2, -33);
+      ctx.quadraticCurveTo(7.4, -28, 4.6, -25.2);
+      ctx.quadraticCurveTo(2, -23.6, 0, -23.6);
+      ctx.quadraticCurveTo(-2, -23.6, -4.6, -25.2);
+      ctx.quadraticCurveTo(-7.4, -28, -7.2, -33);
+      ctx.quadraticCurveTo(-6.4, -38.6, 0, -39);
+      ctx.closePath(); ctx.fillStyle = skin; ctx.fill();
+      ctx.strokeStyle = 'rgba(140,95,70,0.30)'; ctx.lineWidth = 0.8; ctx.stroke();
       const blinkNow = !moving && ((Math.floor((time || 0) / 2600) + hsh) % 3 === 0)
         && ((time || 0) % 2600) < 150;
-      const glance = moving ? facing : (Math.sin((time || 0) / 2400 + hsh * 1.3) > 0.55 ? 1.6 : Math.sin((time || 0) / 2400 + hsh * 1.3) < -0.55 ? -1.6 : facing * 0.6);
-      if (blinkNow) {
-        r(-4, -29.6, 3, 1.1, '#243447'); r(2, -29.6, 3, 1.1, '#243447');
-      } else {
-        r(-4 + glance, -31, 3, 3.4, '#243447'); r(2 + glance, -31, 3, 3.4, '#243447');
-        r(-3 + glance, -31, 1.1, 1.1, '#fff'); r(3 + glance, -31, 1.1, 1.1, '#fff');
-      }
-      r(-4 + facing, -33, 3, 1, hair); r(2 + facing, -33, 3, 1, hair);
-      r(-1 + facing, -27, 3, 1, '#9a5b4f');
-      r(-6, -28, 3, 2, 'rgba(244,114,182,0.45)'); r(4, -28, 3, 2, 'rgba(244,114,182,0.45)');
+      const glance = moving ? facing * 0.9 : (Math.sin((time || 0) / 2400 + hsh * 1.3) > 0.55 ? 1.3 : Math.sin((time || 0) / 2400 + hsh * 1.3) < -0.55 ? -1.3 : facing * 0.5);
+      const eyeH = fem ? 4.0 : 3.4;
+      [-3.4, 3.4].forEach((ex, i) => {
+        const side = i === 0 ? -1 : 1;
+        if (blinkNow) {
+          ctx.beginPath(); ctx.arc(ex, -29.4, 1.9, Math.PI * 1.08, Math.PI * 1.92);
+          ctx.strokeStyle = '#2b2118'; ctx.lineWidth = 1.1; ctx.stroke();
+          return;
+        }
+        ctx.beginPath(); ctx.ellipse(ex, -30, 1.95, eyeH / 2, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff'; ctx.fill();
+        ctx.beginPath(); ctx.ellipse(ex + glance * 0.55, -29.9, 1.25, eyeH * 0.42, 0, 0, Math.PI * 2);
+        ctx.fillStyle = iris; ctx.fill();
+        ctx.beginPath(); ctx.ellipse(ex + glance * 0.55, -29.9, 0.62, eyeH * 0.26, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#14100e'; ctx.fill();
+        r(ex + glance * 0.55 - 0.7, -31.3, 0.95, 0.95, '#ffffff');
+        ctx.beginPath();
+        ctx.moveTo(ex - 2.1, -29.8);
+        ctx.quadraticCurveTo(ex, -32.3, ex + 2.1 + (fem ? side * 0.8 : 0), -30.6);
+        ctx.strokeStyle = '#241a14'; ctx.lineWidth = fem ? 1.25 : 1.0; ctx.lineCap = 'round'; ctx.stroke();
+      });
+      r(-5.2 + facing * 0.4, -33.4, 3.4, 0.95, shade(hair, 0.85));
+      r(1.8 + facing * 0.4, -33.4, 3.4, 0.95, shade(hair, 0.85));
+      r(-1.1 + facing * 0.5, -26.6, 2.4, 0.95, fem ? '#d96a7e' : '#9a5b4f');
+      if (fem) { r(-6.2, -28.2, 2.8, 1.7, 'rgba(244,114,182,0.42)'); r(3.6, -28.2, 2.8, 1.7, 'rgba(244,114,182,0.42)'); }
       if (look && look.beard) {
         rr(-6, -28.6, 12, 5.4, 2.6, look.beard, null);
         r(-1.6 + facing, -27.4, 3.4, 1.2, '#9a5b4f');
@@ -1100,10 +1127,10 @@
   }
 
   /**
-   * Gambar potret setengah badan besar agen ke canvas dialog laporan,
-   * prosedural dari LOOKS yang sama dengan sprite kantor (rambut mengalir,
-   * torso pakaian khas, aksesori peran, ekspresi jelas). Latar ruangan
-   * terang dengan jendela dan sinar matahari. True bila tergambar.
+   * Potret setengah badan gaya anime/Final Fantasy umum (karakter orisinal
+   * Agent Office, bukan menyalin karakter game/anime tertentu): wajah
+   * proporsional cantik/ganteng, mata anime berekspresi, rambut berlapis
+   * stylish, pakaian khas peran. Prosedural dari LOOKS, tanpa aset luar.
    */
   function drawPortrait(portraitCanvas, agent, expression) {
     if (!portraitCanvas || typeof portraitCanvas.getContext !== 'function' || !agent) return false;
@@ -1116,7 +1143,7 @@
       const ph = portraitCanvas.height || 360;
       const room = ROOMS.find((rm) => rm.id === roomOfAgent(agent));
       const accent = room ? room.color : '#b45309';
-      // Latar: dinding terang, jendela besar + god rays, lantai, tanaman
+      // Latar ruangan terang: jendela, god rays, tanaman, cahaya belakang
       const bg = ctx.createLinearGradient(0, 0, 0, ph);
       bg.addColorStop(0, room ? room.wall : '#fff8ea');
       bg.addColorStop(0.66, room ? room.floor : '#f0dcba');
@@ -1127,27 +1154,25 @@
       const sky = ctx.createLinearGradient(0, ph * 0.05, 0, ph * 0.45);
       sky.addColorStop(0, '#8fd0f5'); sky.addColorStop(1, '#eaf9ff');
       ctx.fillStyle = sky; ctx.fillRect(pw * 0.585, ph * 0.07, pw * 0.33, ph * 0.36);
-      ctx.beginPath(); ctx.arc(pw * 0.85, ph * 0.15, pw * 0.055, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffd54f'; ctx.fill();
       ctx.beginPath(); ctx.arc(pw * 0.85, ph * 0.15, pw * 0.09, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,213,79,0.28)'; ctx.fill();
+      ctx.beginPath(); ctx.arc(pw * 0.85, ph * 0.15, pw * 0.055, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd54f'; ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.95)';
       ctx.beginPath(); ctx.ellipse(pw * 0.68, ph * 0.30, pw * 0.09, ph * 0.032, 0, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.ellipse(pw * 0.80, ph * 0.36, pw * 0.07, ph * 0.026, 0, 0, Math.PI * 2); ctx.fill();
       r(pw * 0.742, ph * 0.07, 4, ph * 0.36, '#ffffff');
       r(pw * 0.585, ph * 0.245, pw * 0.33, 4, '#ffffff');
-      // Sinar matahari miring dari jendela
       ctx.beginPath();
       ctx.moveTo(pw * 0.60, ph * 0.08); ctx.lineTo(pw * 0.92, ph * 0.08);
       ctx.lineTo(pw * 0.62, ph * 0.96); ctx.lineTo(pw * 0.08, ph * 0.96);
       ctx.closePath();
       const ray = ctx.createLinearGradient(pw * 0.8, 0, pw * 0.3, ph);
-      ray.addColorStop(0, 'rgba(255,232,160,0.34)');
+      ray.addColorStop(0, 'rgba(255,232,160,0.32)');
       ray.addColorStop(1, 'rgba(255,232,160,0)');
       ctx.fillStyle = ray; ctx.fill();
-      drawPlant(pw * 0.12, ph * 0.90, 0);
-      // Cahaya lembut di belakang karakter
-      const glow = ctx.createRadialGradient(pw / 2, ph * 0.42, 10, pw / 2, ph * 0.42, pw * 0.62);
+      drawPlant(pw * 0.11, ph * 0.91, 0);
+      const glow = ctx.createRadialGradient(pw / 2, ph * 0.40, 10, pw / 2, ph * 0.40, pw * 0.64);
       glow.addColorStop(0, 'rgba(255,244,205,0.55)');
       glow.addColorStop(1, 'rgba(255,244,205,0)');
       ctx.fillStyle = glow; ctx.fillRect(0, 0, pw, ph);
@@ -1156,7 +1181,7 @@
       const look = lookOf(agent);
       const c = sk.color || (look && look.cloth) || agent.color || '#94a3b8';
       const shape = sk.shape || 'human';
-      const acc = sk.accessory || 'none';
+      const skinAcc = sk.accessory || 'none';
       const hsh = hashOf(agent.id);
       const skin = (look && look.skin) || SKIN_TONES[hsh % SKIN_TONES.length];
       const hair = (look && look.hair) || HAIR_COLORS[hsh % HAIR_COLORS.length];
@@ -1164,17 +1189,37 @@
       const outfit = (look && look.outfit) || 'jacket';
       const inner = (look && look.inner) || '#eef2ff';
       const accColor = (look && look.accColor) || c;
+      const fem = !!(look && look.fem);
+      const iris = (look && look.eyes) || '#334155';
+      const hairDark = shade(hair, 0.62);
+      const hairLight = shade(hair, 1.45);
 
       ctx.save();
-      // Setengah badan: satuan lokal lebar ~68, tinggi ~96, kaki di luar bingkai
-      const scale = Math.min(pw / 74, ph / 98);
+      const scale = Math.min(pw / 80, ph / 104);
       ctx.translate(pw / 2, ph * 1.005);
       ctx.scale(scale, scale);
-      ellipse(0, -3, 30, 6, 'rgba(70,90,120,0.30)');
+      ellipse(0, -3, 31, 6, 'rgba(70,90,120,0.30)');
+
+      const path = (pts, fill, stroke, lw) => {
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) {
+          const p = pts[i];
+          if (p.length === 4) ctx.quadraticCurveTo(p[0], p[1], p[2], p[3]);
+          else ctx.lineTo(p[0], p[1]);
+        }
+        ctx.closePath();
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+      };
+      const strand = (x0, y0, cx, cy, x1, y1, color, lw) => {
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(cx, cy, x1, y1);
+        ctx.strokeStyle = color; ctx.lineWidth = lw || 1.1; ctx.lineCap = 'round'; ctx.stroke();
+      };
 
       if (shape !== 'human') {
         ctx.save();
-        ctx.translate(0, -6); ctx.scale(2.1, 2.1); ctx.translate(0, 8);
+        ctx.translate(0, -8); ctx.scale(2.2, 2.2); ctx.translate(0, 8);
         if (shape === 'robot') {
           rr(-13, -30, 26, 22, 5, c, 'rgba(58,47,42,0.55)');
           rr(-9, -25, 18, 11, 3, '#dbeafe', null);
@@ -1187,8 +1232,8 @@
           ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill();
         } else if (shape === 'cat') {
           rr(-12, -27, 24, 19, 6, c, 'rgba(58,47,42,0.55)');
-          ctx.beginPath(); ctx.moveTo(-12, -27); ctx.lineTo(-8, -38); ctx.lineTo(-3, -27); ctx.fillStyle = c; ctx.fill();
-          ctx.beginPath(); ctx.moveTo(3, -27); ctx.lineTo(8, -38); ctx.lineTo(12, -27); ctx.fillStyle = c; ctx.fill();
+          path([[-12, -27], [-8, -38], [-3, -27]], c);
+          path([[3, -27], [8, -38], [12, -27]], c);
           ctx.beginPath(); ctx.arc(0, -28, 9, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
         } else {
           rr(-14, -31, 28, 23, 4, c, 'rgba(58,47,42,0.55)');
@@ -1200,160 +1245,408 @@
         ctx.restore();
         ctx.restore();
       } else {
-        // Rambut belakang mengalir di belakang bahu (long/bob/ponytail/curly)
-        if (hairStyle === 'long' || hairStyle === 'bob' || hairStyle === 'curly') {
-          const drop = hairStyle === 'long' ? 2 : hairStyle === 'bob' ? -16 : -22;
-          ctx.beginPath();
-          ctx.moveTo(-19, -72);
-          ctx.quadraticCurveTo(-26, -46, -21, drop);
-          ctx.quadraticCurveTo(-13, drop + 7, -8, drop - 2);
-          ctx.lineTo(8, drop - 2);
-          ctx.quadraticCurveTo(13, drop + 7, 21, drop);
-          ctx.quadraticCurveTo(26, -46, 19, -72);
-          ctx.quadraticCurveTo(0, -86, -19, -72);
-          ctx.closePath(); ctx.fillStyle = hair; ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.16)';
-          ctx.fillRect(-19, -66, 4, Math.max(10, drop + 58));
-          ctx.fillRect(13, -62, 3, Math.max(8, drop + 50));
+        /* ---- Rambut belakang mengalir ---- */
+        if (hairStyle === 'long') {
+          path([[-17, -84], [-27, -58, -24, -18], [-22, 2, -14, 4], [-11, -14, -12, -30],
+                [12, -30], [11, -14, 14, 4], [22, 2, 24, -18], [27, -58, 17, -84],
+                [8, -93, -17, -84]], hair);
+          strand(-20, -70, -24, -36, -18, -2, hairDark, 1.6);
+          strand(20, -70, 24, -36, 18, -2, hairDark, 1.6);
+          strand(-14, -80, -19, -44, -13, -8, hairLight, 1.3);
+          strand(14, -80, 19, -44, 13, -8, hairLight, 1.3);
+        } else if (hairStyle === 'bob' || hairStyle === 'curly') {
+          const drop = hairStyle === 'bob' ? -30 : -36;
+          path([[-18, -84], [-26, -62, -23, drop], [-16, drop + 8, -10, drop - 2],
+                [10, drop - 2], [16, drop + 8, 23, drop], [26, -62, 18, -84],
+                [8, -93, -18, -84]], hair);
+          if (hairStyle === 'curly') {
+            [[-19, -76, 8], [-8, -86, 9], [5, -87, 9], [17, -77, 8], [-22, -60, 7], [22, -60, 7], [-20, -45, 6], [20, -45, 6]]
+              .forEach(([cx, cy, rad], i) => {
+                ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+                ctx.fillStyle = i % 2 ? hair : shade(hair, 1.14); ctx.fill();
+                ctx.beginPath(); ctx.arc(cx - 2, cy - 2, rad * 0.45, Math.PI * 0.9, Math.PI * 1.7);
+                ctx.strokeStyle = hairLight; ctx.lineWidth = 1.4; ctx.stroke();
+              });
+          } else {
+            strand(-19, -74, -22, -52, -17, -34, hairLight, 1.4);
+            strand(19, -74, 22, -52, 17, -34, hairDark, 1.4);
+          }
+        } else if (hairStyle === 'ponytail') {
+          path([[11, -86], [27, -76, 28, -42], [28, -18, 19, -6], [14, -26, 12, -54],
+                [10, -72, 11, -86]], hair);
+          strand(19, -78, 26, -48, 20, -14, hairLight, 1.6);
+          strand(14, -74, 20, -46, 16, -18, hairDark, 1.4);
+        } else if (hairStyle === 'bun') {
+          ctx.beginPath(); ctx.arc(0, -91, 8.5, 0, Math.PI * 2); ctx.fillStyle = hair; ctx.fill();
+          ctx.beginPath(); ctx.arc(-3, -94, 4, Math.PI * 0.9, Math.PI * 1.8);
+          ctx.strokeStyle = hairLight; ctx.lineWidth = 1.8; ctx.stroke();
+          strand(-6, -88, 0, -84, 6, -88, hairDark, 1.3);
         }
-        if (hairStyle === 'ponytail') {
-          ctx.beginPath();
-          ctx.moveTo(13, -78);
-          ctx.quadraticCurveTo(28, -66, 25, -34);
-          ctx.quadraticCurveTo(24, -16, 17, -8);
-          ctx.quadraticCurveTo(13, -30, 11, -58);
-          ctx.closePath(); ctx.fillStyle = hair; ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(19, -64, 3, 34);
-        }
-        // Lengan di sisi torso + tangan
-        ctx.beginPath();
-        ctx.moveTo(-25, -38); ctx.lineTo(-33, -6); ctx.lineTo(-24, -2); ctx.lineTo(-18, -30);
-        ctx.closePath(); ctx.fillStyle = shade(c, 0.80); ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(25, -38); ctx.lineTo(33, -6); ctx.lineTo(24, -2); ctx.lineTo(18, -30);
-        ctx.closePath(); ctx.fillStyle = shade(c, 0.74); ctx.fill();
-        ctx.beginPath(); ctx.arc(-27, -3, 5, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
-        ctx.beginPath(); ctx.arc(27, -3, 5, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
-        // Torso setengah badan: bahu lebar meruncing ke pinggang
-        ctx.beginPath();
-        ctx.moveTo(-27, -36);
-        ctx.quadraticCurveTo(-14, -43, 0, -43);
-        ctx.quadraticCurveTo(14, -43, 27, -36);
-        ctx.lineTo(30, 2); ctx.lineTo(-30, 2);
-        ctx.closePath();
-        ctx.fillStyle = c; ctx.fill();
-        ctx.strokeStyle = 'rgba(58,47,42,0.45)'; ctx.lineWidth = 1.4; ctx.stroke();
-        // Cahaya dari kanan + bayangan kiri torso
+
+        /* ---- Torso setengah badan proporsional ---- */
+        path([[-25, -36], [-34, -8, -27, -1], [-19, -3], [-17, -30]], shade(c, 0.80));
+        path([[25, -36], [34, -8, 27, -1], [19, -3], [17, -30]], shade(c, 0.73));
+        ctx.beginPath(); ctx.arc(-27, -2, 5, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
+        ctx.beginPath(); ctx.arc(27, -2, 5, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
+        path([[-26, -35], [-13, -42, 0, -42], [13, -42, 26, -35], [26.5, 2], [-26.5, 2]],
+             c, 'rgba(58,47,42,0.45)', 1.3);
         ctx.save(); ctx.clip();
-        const torsoLight = ctx.createLinearGradient(-30, 0, 30, 0);
+        const torsoLight = ctx.createLinearGradient(-29, 0, 29, 0);
         torsoLight.addColorStop(0, 'rgba(40,50,80,0.20)');
         torsoLight.addColorStop(0.55, 'rgba(255,255,255,0)');
-        torsoLight.addColorStop(1, 'rgba(255,240,200,0.28)');
-        ctx.fillStyle = torsoLight; ctx.fillRect(-30, -44, 60, 48);
+        torsoLight.addColorStop(1, 'rgba(255,240,200,0.30)');
+        ctx.fillStyle = torsoLight; ctx.fillRect(-29, -43, 58, 46);
+        strand(-18, -34, -15, -18, -17, -2, 'rgba(30,40,70,0.18)', 1.4);
+        strand(18, -34, 15, -18, 17, -2, 'rgba(255,255,255,0.20)', 1.4);
         ctx.restore();
-        // Detail pakaian khas skala besar
         if (outfit === 'suit') {
-          ctx.beginPath(); ctx.moveTo(-8, -42); ctx.lineTo(8, -42); ctx.lineTo(4, -8); ctx.lineTo(-4, -8);
-          ctx.closePath(); ctx.fillStyle = inner; ctx.fill();
-          ctx.beginPath(); ctx.moveTo(-27, -36); ctx.lineTo(-8, -42); ctx.lineTo(-12, -16); ctx.lineTo(-24, -20);
-          ctx.closePath(); ctx.fillStyle = shade(c, 0.70); ctx.fill();
-          ctx.beginPath(); ctx.moveTo(27, -36); ctx.lineTo(8, -42); ctx.lineTo(12, -16); ctx.lineTo(24, -20);
-          ctx.closePath(); ctx.fillStyle = shade(c, 0.70); ctx.fill();
-          r(-20, -24, 7, 4, '#ffffff');
+          path([[-8, -41], [8, -41], [4, -8], [-4, -8]], inner);
+          path([[-26, -35], [-8, -41], [-12, -15], [-23, -19]], shade(c, 0.68));
+          path([[26, -35], [8, -41], [12, -15], [23, -19]], shade(c, 0.68));
+          r(-20, -23, 7, 4, '#ffffff');
+          strand(-12, -15, -10, -8, -11, -2, shade(c, 0.55), 1.2);
+          strand(12, -15, 10, -8, 11, -2, shade(c, 0.55), 1.2);
         } else if (outfit === 'hoodie') {
-          ctx.beginPath(); ctx.moveTo(-8, -42); ctx.lineTo(8, -42); ctx.lineTo(5, -26); ctx.lineTo(-5, -26);
-          ctx.closePath(); ctx.fillStyle = inner; ctx.fill();
-          ctx.beginPath(); ctx.arc(0, -43, 14, Math.PI * 0.95, Math.PI * 2.05);
-          ctx.strokeStyle = shade(c, 0.72); ctx.lineWidth = 6; ctx.stroke();
-          r(-3.4, -40, 2.6, 13, '#ffffff'); r(1.2, -40, 2.6, 13, '#ffffff');
-          rr(-15, -17, 30, 13, 4, shade(c, 0.84), 'rgba(58,47,42,0.30)');
+          path([[-8, -41], [8, -41], [5, -25], [-5, -25]], inner);
+          ctx.beginPath(); ctx.arc(0, -42, 14, Math.PI * 0.95, Math.PI * 2.05);
+          ctx.strokeStyle = shade(c, 0.70); ctx.lineWidth = 6; ctx.stroke();
+          r(-3.4, -39, 2.6, 13, '#ffffff'); r(1.2, -39, 2.6, 13, '#ffffff');
+          rr(-15, -16, 30, 13, 4, shade(c, 0.84), 'rgba(58,47,42,0.30)');
         } else if (outfit === 'vest') {
-          ctx.beginPath(); ctx.moveTo(-8, -42); ctx.lineTo(8, -42); ctx.lineTo(6, 0); ctx.lineTo(-6, 0);
-          ctx.closePath(); ctx.fillStyle = inner; ctx.fill();
-          r(-27, -27, 19, 5, '#e2e8f0'); r(8, -27, 19, 5, '#e2e8f0');
-          r(-28, -14, 20, 5, '#e2e8f0'); r(8, -14, 20, 5, '#e2e8f0');
-          r(-2, -42, 4, 42, shade(c, 0.58));
+          path([[-8, -41], [8, -41], [6, 0], [-6, 0]], inner);
+          r(-26, -26, 18, 5, '#e2e8f0'); r(8, -26, 18, 5, '#e2e8f0');
+          r(-27, -13, 19, 5, '#e2e8f0'); r(8, -13, 19, 5, '#e2e8f0');
+          r(-2, -41, 4, 41, shade(c, 0.56));
         } else if (outfit === 'labcoat') {
-          ctx.beginPath(); ctx.moveTo(-8, -42); ctx.lineTo(8, -42); ctx.lineTo(6, 0); ctx.lineTo(-6, 0);
-          ctx.closePath(); ctx.fillStyle = inner; ctx.fill();
-          ctx.beginPath(); ctx.moveTo(-27, -36); ctx.lineTo(-8, -42); ctx.lineTo(-6, 0); ctx.lineTo(-30, 0);
-          ctx.closePath(); ctx.fillStyle = '#ffffff'; ctx.fill();
-          ctx.beginPath(); ctx.moveTo(27, -36); ctx.lineTo(8, -42); ctx.lineTo(6, 0); ctx.lineTo(30, 0);
-          ctx.closePath(); ctx.fillStyle = '#f1f5f9'; ctx.fill();
-          r(12, -27, 7, 7, accColor); r(-22, -15, 10, 7, '#e2e8f0');
+          path([[-8, -41], [8, -41], [6, 0], [-6, 0]], inner);
+          path([[-26, -35], [-8, -41], [-6, 0], [-29, 0]], '#ffffff');
+          path([[26, -35], [8, -41], [6, 0], [29, 0]], '#eef2f7');
+          r(12, -26, 7, 7, accColor); r(-22, -14, 10, 7, '#e2e8f0');
         } else if (outfit === 'sweater') {
-          r(-28, -29, 56, 6, inner); r(-29, -16, 58, 6, shade(c, 0.76));
-          rr(-9, -44, 18, 7, 3, inner, null);
+          r(-27, -28, 54, 6, inner); r(-28, -15, 56, 6, shade(c, 0.76));
+          rr(-9, -43, 18, 7, 3, inner, null);
+          strand(-14, -34, -12, -20, -14, -4, 'rgba(30,40,70,0.16)', 1.3);
+          strand(14, -34, 12, -20, 14, -4, 'rgba(255,255,255,0.22)', 1.3);
         } else if (outfit === 'shirt') {
-          ctx.beginPath(); ctx.moveTo(-8, -42); ctx.lineTo(8, -42); ctx.lineTo(5, 0); ctx.lineTo(-5, 0);
-          ctx.closePath(); ctx.fillStyle = inner; ctx.fill();
-          r(-1.6, -42, 3.2, 42, shade(c, 0.68));
-          [-34, -25, -16, -7].forEach((by) => {
+          path([[-8, -41], [8, -41], [5, 0], [-5, 0]], inner);
+          r(-1.6, -41, 3.2, 41, shade(c, 0.66));
+          [-33, -24, -15, -6].forEach((by) => {
             ctx.beginPath(); ctx.arc(0, by, 1.7, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
           });
-          rr(-22, -29, 10, 10, 2, shade(c, 0.86), 'rgba(58,47,42,0.30)');
-        } else { // jacket
-          ctx.beginPath(); ctx.moveTo(-8, -42); ctx.lineTo(8, -42); ctx.lineTo(5, 0); ctx.lineTo(-5, 0);
-          ctx.closePath(); ctx.fillStyle = inner; ctx.fill();
-          r(-1.8, -42, 3.6, 42, shade(c, 0.60));
-          r(-24, -12, 11, 4, shade(c, 0.74)); r(13, -12, 11, 4, shade(c, 0.74));
+          rr(-22, -28, 10, 10, 2, shade(c, 0.86), 'rgba(58,47,42,0.30)');
+        } else {
+          path([[-8, -41], [8, -41], [5, 0], [-5, 0]], inner);
+          r(-1.8, -41, 3.6, 41, shade(c, 0.58));
+          r(-23, -11, 11, 4, shade(c, 0.74)); r(12, -11, 11, 4, shade(c, 0.74));
+          strand(-16, -36, -13, -22, -15, -6, 'rgba(255,255,255,0.20)', 1.3);
         }
-        r(-30, -5, 60, 5, shade(c, 0.52));
+        r(-26.5, -5, 53, 5, shade(c, 0.52));
         r(-4, -5, 8, 5, '#f5c451');
         if (agent.isHead) {
-          ctx.beginPath(); ctx.arc(-19, -31, 3.4, 0, Math.PI * 2);
+          ctx.beginPath(); ctx.arc(-18, -30, 3.4, 0, Math.PI * 2);
           ctx.fillStyle = '#f5c451'; ctx.fill();
           ctx.strokeStyle = '#b45309'; ctx.lineWidth = 1; ctx.stroke();
         }
-        // Leher + kepala besar berekspresi
-        r(-6, -50, 12, 10, shade(skin, 0.92));
-        ctx.beginPath(); ctx.arc(-15.5, -61, 4, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
-        ctx.beginPath(); ctx.arc(15.5, -61, 4, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
-        rr(-15, -79, 30, 33, 11, skin, 'rgba(58,47,42,0.32)');
-        const faceLight = ctx.createLinearGradient(-15, 0, 15, 0);
-        faceLight.addColorStop(0, 'rgba(120,80,60,0.10)');
-        faceLight.addColorStop(0.6, 'rgba(255,255,255,0)');
-        faceLight.addColorStop(1, 'rgba(255,240,200,0.22)');
-        ctx.fillStyle = faceLight; ctx.fillRect(-15, -79, 30, 33);
+
+        /* ---- Leher + wajah anime proporsional ---- */
+        path([[-5.5, -50], [5.5, -50], [6.5, -38], [-6.5, -38]], shade(skin, 0.94));
+        ellipse(0, -46, 6, 3.4, 'rgba(150,95,70,0.35)');
+        ctx.beginPath(); ctx.arc(-15.6, -61, 3.8, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
+        ctx.beginPath(); ctx.arc(15.6, -61, 3.8, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
+        // Wajah: dahi lebar, pipi lembut, dagu runcing halus
+        path([[0, -87], [11, -86, 15, -78], [16.4, -68, 14.5, -58],
+              [12, -50, 5.5, -45.5], [2, -44, 0, -44], [-2, -44, -5.5, -45.5],
+              [-12, -50, -14.5, -58], [-16.4, -68, -15, -78], [-11, -86, 0, -87]],
+             skin, 'rgba(140,95,70,0.28)', 0.9);
+        const faceLight = ctx.createLinearGradient(-16, 0, 16, 0);
+        faceLight.addColorStop(0, 'rgba(140,90,65,0.12)');
+        faceLight.addColorStop(0.55, 'rgba(255,255,255,0)');
+        faceLight.addColorStop(1, 'rgba(255,240,200,0.26)');
+        ctx.fillStyle = faceLight; ctx.fillRect(-16, -87, 32, 44);
         if (look && look.beard) {
-          ctx.save();
-          ctx.translate(0, -62.5); ctx.scale(1.95, 1.95); ctx.translate(0, 31);
-          rr(-6, -28.6, 12, 5.4, 2.6, look.beard, null);
+          path([[-12, -56], [-10, -47, -4, -44.6], [0, -44, 4, -44.6],
+                [10, -47, 12, -56], [8, -51, 0, -50.5], [-8, -51, -12, -56]],
+               look.beard);
+          strand(-8, -52, -6, -47, -3, -45.6, shade(look.beard, 0.75), 1.1);
+          strand(8, -52, 6, -47, 3, -45.6, shade(look.beard, 0.75), 1.1);
+        }
+
+        // Mata anime besar berekspresi
+        const eyeY = -61;
+        const drawEye = (cx, side) => {
+          const w = fem ? 4.1 : 3.7;
+          const h = (fem ? 5.0 : 4.1) * (expression === 'stern' ? 0.62 : expression === 'worried' ? 1.08 : 1);
+          if (expression === 'proud') {
+            ctx.beginPath(); ctx.arc(cx, eyeY + 1.6, w, Math.PI * 1.08, Math.PI * 1.92);
+            ctx.strokeStyle = '#2b2118'; ctx.lineWidth = fem ? 2.1 : 1.8; ctx.lineCap = 'round'; ctx.stroke();
+            if (fem) strand(cx + side * w, eyeY - 1.4, cx + side * (w + 1.8), eyeY - 2.6,
+                            cx + side * (w + 2.6), eyeY - 4.2, '#2b2118', 1.5);
+            return;
+          }
+          // Putih mata almond + iris bergradasi + pupil + kilau
+          ctx.beginPath();
+          ctx.moveTo(cx - w, eyeY);
+          ctx.quadraticCurveTo(cx, eyeY - h, cx + w, eyeY);
+          ctx.quadraticCurveTo(cx, eyeY + h * 0.72, cx - w, eyeY);
+          ctx.closePath(); ctx.fillStyle = '#ffffff'; ctx.fill();
+          ctx.save(); ctx.clip();
+          const ig = ctx.createLinearGradient(cx, eyeY - h, cx, eyeY + h);
+          ig.addColorStop(0, shade(iris, 0.55));
+          ig.addColorStop(0.55, iris);
+          ig.addColorStop(1, shade(iris, 1.55));
+          ctx.beginPath(); ctx.ellipse(cx, eyeY + 0.3, w * 0.58, h * 0.82, 0, 0, Math.PI * 2);
+          ctx.fillStyle = ig; ctx.fill();
+          ctx.beginPath(); ctx.ellipse(cx, eyeY + 0.3, w * 0.27, h * 0.46, 0, 0, Math.PI * 2);
+          ctx.fillStyle = '#14100e'; ctx.fill();
+          ctx.beginPath(); ctx.arc(cx - w * 0.24, eyeY - h * 0.34, 1.25, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff'; ctx.fill();
+          ctx.beginPath(); ctx.arc(cx + w * 0.26, eyeY + h * 0.36, 0.75, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
           ctx.restore();
-        }
-        ctx.save();
-        ctx.translate(0, -62.5); ctx.scale(1.95, 1.95); ctx.translate(0, 31);
-        drawExpression(expression, hair);
-        ctx.restore();
-        // Rambut depan + aksesori peran skala potret
-        ctx.save();
-        ctx.translate(0, -62.5); ctx.scale(1.95, 1.95); ctx.translate(0, 31);
-        drawHair(hairStyle, hair);
-        if (look && !(acc === 'glasses' && look.acc === 'glasses')) {
-          drawAcc(look.acc, accColor, c, skin, 1);
-        }
-        ctx.restore();
-      }
-      if (acc === 'hat' || acc === 'glasses' || acc === 'antenna') {
-        ctx.save();
-        ctx.translate(0, -62.5); ctx.scale(1.95, 1.95); ctx.translate(0, 31);
-        if (acc === 'hat') {
-          r(-10, -40, 20, 3, '#334155'); rr(-6, -47, 12, 8, 2, '#334155', null); r(-6, -41, 12, 2, c);
-        } else if (acc === 'glasses') {
-          rr(-8, -33, 7, 5, 2, 'rgba(17,24,39,0.18)', '#111827');
-          rr(1, -33, 7, 5, 2, 'rgba(17,24,39,0.18)', '#111827');
-          r(-1, -31, 2, 1, '#111827');
+          // Garis bulu mata atas tebal + sayap + garis bawah halus
+          ctx.beginPath();
+          ctx.moveTo(cx - w - 0.4, eyeY + 0.4);
+          ctx.quadraticCurveTo(cx, eyeY - h - 1.1, cx + w + (fem ? 1.7 : 0.7), eyeY - (fem ? 1.7 : 0.6));
+          ctx.strokeStyle = '#241a14'; ctx.lineWidth = fem ? 2.0 : 1.6; ctx.lineCap = 'round'; ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(cx - w * 0.8, eyeY + h * 0.52);
+          ctx.quadraticCurveTo(cx, eyeY + h * 0.86, cx + w * 0.8, eyeY + h * 0.5);
+          ctx.strokeStyle = 'rgba(90,60,45,0.55)'; ctx.lineWidth = 0.9; ctx.stroke();
+          if (fem) {
+            strand(cx + side * (w + 0.8), eyeY - 1.2, cx + side * (w + 2.0), eyeY - 2.4,
+                   cx + side * (w + 2.7), eyeY - 4.0, '#241a14', 1.3);
+            strand(cx - side * w * 0.4, eyeY + h * 0.72, cx - side * w * 0.35, eyeY + h * 0.95,
+                   cx - side * w * 0.3, eyeY + h * 1.08, 'rgba(36,26,20,0.7)', 0.9);
+          }
+        };
+        drawEye(-7.4, -1);
+        drawEye(7.4, 1);
+        // Alis sesuai ekspresi
+        const browY = eyeY - (fem ? 8.2 : 7.6);
+        const brow = (cx, side) => {
+          let y0 = browY, y1 = browY - 1.2;
+          if (expression === 'stern') { y0 = browY - 2.2; y1 = browY + 1.6; }
+          if (expression === 'worried') { y0 = browY + 1.4; y1 = browY - 2.4; }
+          if (expression === 'proud' || expression === 'happy') { y0 = browY + 0.6; y1 = browY - 1.6; }
+          strand(cx - side * 4.4, y1, cx, Math.min(y0, y1) - 1.1, cx + side * 4.4, y0,
+                 shade(hair, 0.8), fem ? 1.5 : 1.9);
+        };
+        brow(-7.4, -1); brow(7.4, 1);
+        // Hidung mungil + bibir
+        strand(0.9, -55.5, 1.7, -53.4, 0.4, -52.4, 'rgba(150,95,70,0.65)', 1.0);
+        const lip = fem ? '#d96a7e' : '#b07a68';
+        if (expression === 'proud') {
+          path([[-4.2, -49.6], [0, -48.4, 4.2, -49.6], [2.6, -45.9, 0, -45.7],
+                [-2.6, -45.9, -4.2, -49.6]], '#7c3f36');
+          r(-3.2, -49.5, 6.4, 1.5, '#ffffff');
+          path([[-2.2, -46.6], [0, -47.3, 2.2, -46.6], [0, -45.8, -2.2, -46.6]], '#e58a97');
+        } else if (expression === 'happy') {
+          ctx.beginPath(); ctx.arc(0, -50.6, 3.9, Math.PI * 0.12, Math.PI * 0.88);
+          ctx.strokeStyle = lip; ctx.lineWidth = fem ? 1.9 : 1.6; ctx.lineCap = 'round'; ctx.stroke();
+          if (fem) path([[-3.4, -49.8], [0, -51.0, 3.4, -49.8], [0, -48.9, -3.4, -49.8]], 'rgba(217,106,126,0.55)');
+        } else if (expression === 'stern') {
+          strand(-3.4, -48.8, 0, -48.3, 3.4, -48.8, lip, fem ? 1.9 : 1.6);
+          ctx.strokeStyle = '#e11d63'; ctx.lineWidth = 1.2; ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(13.4, -70); ctx.lineTo(16, -67.4); ctx.moveTo(16, -70); ctx.lineTo(13.4, -67.4);
+          ctx.stroke();
         } else {
-          r(-1, -46, 2, 8, c);
-          ctx.beginPath(); ctx.arc(0, -47, 3.5, 0, Math.PI * 2); ctx.fillStyle = '#f5c451'; ctx.fill();
+          ctx.beginPath(); ctx.ellipse(0, -48.6, 1.9, 2.4, 0, 0, Math.PI * 2);
+          ctx.fillStyle = '#7c3f36'; ctx.fill();
+          path([[14.6, -72], [17.2, -66.5, 14.6, -64.8], [12, -66.5, 14.6, -72]], '#38bdf8');
+          r(13.4, -68.4, 1.4, 2.6, '#e0f2fe');
         }
-        ctx.restore();
+        if (fem || expression === 'proud' || expression === 'happy') {
+          ellipse(-10.6, -53.6, 3.6, 2.0, 'rgba(244,114,182,0.38)');
+          ellipse(10.6, -53.6, 3.6, 2.0, 'rgba(244,114,182,0.38)');
+        }
+        if (expression === 'proud') {
+          ctx.fillStyle = '#f5c451';
+          [[-20, -74], [20.5, -80]].forEach(([sx, sy]) => {
+            path([[sx, sy - 4.6], [sx + 1.4, sy - 1.4], [sx + 4.6, sy], [sx + 1.4, sy + 1.4],
+                  [sx, sy + 4.6], [sx - 1.4, sy + 1.4], [sx - 4.6, sy], [sx - 1.4, sy - 1.4]], '#f5c451');
+          });
+        }
+
+        /* ---- Rambut depan berlapis stylish ---- */
+        const sideLock = (side, len) => {
+          const out = fem ? 18.5 : 16.8;
+          path([[side * 13.5, -80], [side * out, -66, side * (out - 1.5), -52],
+                [side * (out - 2.5), -52 + len * 0.55, side * 13.8, -52 + len],
+                [side * 12.6, -58, side * 12.2, -72], [side * 12.4, -79, side * 13.5, -80]], hair);
+          strand(side * 15.2, -74, side * 16, -60, side * 14.6, -54 + len * 0.7, hairLight, 1.1);
+        };
+        if (hairStyle === 'shaved') {
+          path([[-15, -72], [-14, -84, 0, -87.5], [14, -84, 15, -72],
+                [8, -79, 0, -79.5], [-8, -79, -15, -72]], shade(hair, 1.08));
+          strand(-10, -81, -4, -84, 4, -84.5, hairLight, 1.2);
+        } else if (hairStyle === 'spiky') {
+          path([[-16, -70], [-17, -84, -11, -82], [-13, -93, -6, -86], [-4, -96, 0, -87],
+                [4, -95, 7, -86], [13, -92, 12, -82], [17, -84, 16, -70],
+                [10, -76, 5, -71], [1, -77, -4, -71.5], [-9, -77, -16, -70]], hair);
+          strand(-8, -86, -5, -80, -6, -74, hairLight, 1.4);
+          strand(3, -88, 5, -81, 4, -74, hairLight, 1.4);
+          strand(11, -84, 12, -78, 10, -73, hairDark, 1.3);
+          sideLock(-1, 3); sideLock(1, 3);
+        } else if (hairStyle === 'curly') {
+          [[-13, -80, 7.5], [-5, -86, 8.5], [4, -86.5, 8.5], [13, -80, 7.5], [-16, -70, 6.5], [16, -70, 6.5]]
+            .forEach(([cx, cy, rad], i) => {
+              ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+              ctx.fillStyle = i % 2 ? shade(hair, 1.1) : hair; ctx.fill();
+              ctx.beginPath(); ctx.arc(cx - 2, cy - 2, rad * 0.5, Math.PI * 0.9, Math.PI * 1.75);
+              ctx.strokeStyle = hairLight; ctx.lineWidth = 1.5; ctx.stroke();
+            });
+          path([[-15, -74], [-7, -78, -3, -70], [1, -78, 6, -70], [11, -77, 15, -74],
+                [12, -82, 0, -83], [-12, -82, -15, -74]], hair);
+          sideLock(-1, 16); sideLock(1, 16);
+        } else if (hairStyle === 'bun' || hairStyle === 'ponytail') {
+          path([[-16, -68], [-16, -84, 0, -88], [16, -84, 16, -68],
+                [11, -76, 4, -72.5], [-2, -77, -8, -73], [-13, -76, -16, -68]], hair);
+          strand(-11, -83, -5, -78, -3, -73.5, hairLight, 1.4);
+          strand(9, -84, 6, -78, 5, -73.5, hairDark, 1.3);
+          strand(-15, -66, -16.5, -56, -14.5, -47, hair, 2.2);
+          strand(15, -66, 16.5, -56, 14.5, -47, hair, 2.2);
+          if (hairStyle === 'ponytail') {
+            ctx.beginPath(); ctx.arc(12.5, -83, 2.7, 0, Math.PI * 2);
+            ctx.fillStyle = accColor; ctx.fill();
+          }
+        } else if (hairStyle === 'long') {
+          path([[-17, -66], [-17, -85, 0, -89], [17, -85, 17, -66],
+                [12, -74, 6, -69], [1, -76, -5, -69.5], [-11, -75, -17, -66]], hair);
+          strand(-12, -84, -7, -77, -5, -70.5, hairLight, 1.5);
+          strand(10, -85, 7, -77, 6, -70.5, hairDark, 1.4);
+          sideLock(-1, 30); sideLock(1, 30);
+        } else if (hairStyle === 'bob') {
+          path([[-17, -64], [-17, -85, 0, -89], [17, -85, 17, -64],
+                [12, -73, 6, -68.5], [0, -75, -6, -68.5], [-12, -73, -17, -64]], hair);
+          strand(-12, -84, -7, -76, -5, -70, hairLight, 1.5);
+          strand(11, -84, 7, -76, 6, -70, hairDark, 1.4);
+          sideLock(-1, 20); sideLock(1, 20);
+        } else if (hairStyle === 'fringe') {
+          path([[-16.5, -67], [-16, -85, 0, -88.5], [16, -85, 16.5, -67],
+                [11, -72, 7, -66.5], [3, -73, -1, -66.8], [-6, -73, -10, -66.5],
+                [-14, -72, -16.5, -67]], hair);
+          strand(-10, -84, -6, -77, -6, -69, hairLight, 1.4);
+          strand(4, -85, 5, -77, 4, -69, hairDark, 1.3);
+          sideLock(-1, fem ? 14 : 7); sideLock(1, fem ? 14 : 7);
+        } else { // short: sapuan tekstur ganteng
+          path([[-16, -68], [-15, -84, -4, -88], [9, -89, 15, -80], [16.5, -72, 15, -67],
+                [9, -74, 3, -69.5], [-4, -75, -10, -70], [-14, -74, -16, -68]], hair);
+          strand(-11, -83, -5, -78, -3, -71.5, hairLight, 1.5);
+          strand(2, -86, 6, -79, 6, -71.5, hairLight, 1.3);
+          strand(11, -82, 12, -76, 10, -70, hairDark, 1.3);
+          sideLock(-1, 2); sideLock(1, 2);
+        }
+
+        /* ---- Aksesori peran skala potret ---- */
+        const acc = look ? look.acc : 'none';
+        if (acc === 'tie') {
+          path([[-2.6, -41], [2.6, -41], [2, -37], [-2, -37]], accColor);
+          path([[-2.2, -37], [2.2, -37], [1.4, -22], [0, -19], [-1.4, -22]], accColor);
+          strand(-1, -35, 0, -28, 0.6, -23, 'rgba(255,255,255,0.35)', 1.1);
+        } else if (acc === 'headset' || acc === 'headphones') {
+          const big = acc === 'headphones';
+          ctx.beginPath(); ctx.arc(0, -63, 18.5, Math.PI * 1.04, Math.PI * 1.96);
+          ctx.strokeStyle = accColor; ctx.lineWidth = big ? 4.4 : 3.2; ctx.stroke();
+          rr(-21.5, -68, big ? 7 : 5.5, big ? 13 : 10, 3, accColor, null);
+          rr(14.5, -68, big ? 7 : 5.5, big ? 13 : 10, 3, accColor, null);
+          r(-20, -65, 3, 6, c); r(17, -65, 3, 6, c);
+          if (!big) {
+            strand(17, -58, 12, -51, 6.5, -48.5, accColor, 2.0);
+            ctx.beginPath(); ctx.arc(5.8, -48.4, 2.2, 0, Math.PI * 2); ctx.fillStyle = accColor; ctx.fill();
+          }
+        } else if (acc === 'neckphones') {
+          ctx.beginPath(); ctx.arc(0, -42, 13, Math.PI * 0.12, Math.PI * 0.88);
+          ctx.strokeStyle = accColor; ctx.lineWidth = 4; ctx.stroke();
+          rr(-16, -44, 6, 10, 3, accColor, null); rr(10, -44, 6, 10, 3, accColor, null);
+        } else if (acc === 'glasses') {
+          rr(-13.6, -67.5, 12.4, 10.5, 3.4, 'rgba(186,230,253,0.20)', accColor);
+          rr(1.2, -67.5, 12.4, 10.5, 3.4, 'rgba(186,230,253,0.20)', accColor);
+          r(-1.4, -63.6, 2.8, 1.8, accColor);
+          strand(-13.6, -64, -16.5, -63, -17.5, -61, accColor, 1.6);
+          strand(13.6, -64, 16.5, -63, 17.5, -61, accColor, 1.6);
+        } else if (acc === 'beret') {
+          ctx.beginPath(); ctx.ellipse(-3, -83, 19, 7.5, -0.16, 0, Math.PI * 2);
+          ctx.fillStyle = accColor; ctx.fill();
+          ctx.beginPath(); ctx.ellipse(-6, -85.5, 12, 4, -0.16, Math.PI, Math.PI * 2);
+          ctx.fillStyle = shade(accColor, 1.3); ctx.fill();
+          r(-3.6, -91.5, 2.4, 4, accColor);
+        } else if (acc === 'cap') {
+          ctx.beginPath(); ctx.arc(0, -76, 16.5, Math.PI, Math.PI * 2); ctx.fillStyle = accColor; ctx.fill();
+          path([[2, -77.5], [24, -75], [24, -71.5], [2, -73.5]], shade(accColor, 0.82));
+          r(-2, -92.5, 4.5, 3, shade(accColor, 1.3));
+          strand(-12, -84, -6, -88, 2, -89, 'rgba(255,255,255,0.30)', 1.6);
+        } else if (acc === 'badge') {
+          path([[9, -32], [18, -32], [18, -21], [13.5, -16], [9, -21]], accColor, '#92400e', 1.2);
+          r(11.8, -29.4, 3.4, 4.4, '#fff7ed');
+        } else if (acc === 'scarf') {
+          rr(-13, -45, 26, 8, 4, accColor, null);
+          path([[6, -38], [14, -38], [15, -20], [7, -20]], accColor);
+          r(7, -23, 8, 2.4, shade(accColor, 0.75));
+        } else if (acc === 'flower') {
+          [[-15.5, -79], [-11, -82.5], [-15.5, -74.8], [-11, -75.4]].forEach(([fx, fy]) => {
+            ctx.beginPath(); ctx.arc(fx, fy, 3.6, 0, Math.PI * 2); ctx.fillStyle = accColor; ctx.fill();
+          });
+          ctx.beginPath(); ctx.arc(-13.2, -78.6, 2.4, 0, Math.PI * 2); ctx.fillStyle = '#facc15'; ctx.fill();
+        } else if (acc === 'earring') {
+          ctx.beginPath(); ctx.arc(-15.8, -55.5, 2.7, 0, Math.PI * 2); ctx.fillStyle = accColor; ctx.fill();
+          ctx.beginPath(); ctx.arc(15.8, -55.5, 2.7, 0, Math.PI * 2); ctx.fillStyle = accColor; ctx.fill();
+          r(-16.6, -57, 1.4, 1.4, '#ffffff'); r(15, -57, 1.4, 1.4, '#ffffff');
+        } else if (acc === 'goggles') {
+          r(-16, -80.5, 32, 4, '#334155');
+          rr(-16, -83, 14.5, 9, 3.4, accColor, '#334155');
+          rr(1.5, -83, 14.5, 9, 3.4, accColor, '#334155');
+          r(-13, -81, 6, 2.6, 'rgba(255,255,255,0.8)'); r(4.5, -81, 6, 2.6, 'rgba(255,255,255,0.8)');
+        } else if (acc === 'palette') {
+          ctx.beginPath(); ctx.ellipse(-25, -14, 11, 8.5, 0.5, 0, Math.PI * 2);
+          ctx.fillStyle = '#d9a05b'; ctx.fill(); ctx.strokeStyle = accColor; ctx.lineWidth = 1.4; ctx.stroke();
+          [['#ef4444', -30, -18], ['#facc15', -24.5, -20.5], ['#22c55e', -19.5, -16.5], ['#3b82f6', -25, -11]]
+            .forEach(([col, dx, dy]) => {
+              ctx.beginPath(); ctx.arc(dx, dy, 2.7, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
+            });
+          strand(24, -26, 27, -16, 28, -6, '#92400e', 2.6);
+          path([[25.6, -30], [29, -30], [28.4, -24], [26.2, -24]], '#db2777');
+        } else if (acc === 'controller') {
+          rr(-15, -17, 30, 13, 6, accColor, '#0f172a');
+          r(-10.5, -12.4, 6.4, 2.8, '#e2e8f0'); r(-8.7, -14.2, 2.8, 6.4, '#e2e8f0');
+          [['#ef4444', 9.8, -14.2], ['#facc15', 6.4, -11.2], ['#22c55e', 9.8, -8.4], ['#3b82f6', 13, -11.2]]
+            .forEach(([col, dx, dy]) => {
+              ctx.beginPath(); ctx.arc(dx, dy, 2, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill();
+            });
+        } else if (acc === 'book') {
+          rr(15, -30, 15, 21, 2.4, accColor, shade(accColor, 0.62));
+          r(17.6, -27.4, 10, 15.4, '#ffffff');
+          r(19, -24, 7.4, 1.7, '#94a3b8'); r(19, -20.4, 7.4, 1.7, '#94a3b8'); r(19, -16.8, 5.4, 1.7, '#94a3b8');
+        } else if (acc === 'wrench') {
+          ctx.save(); ctx.translate(24, -16); ctx.rotate(0.65);
+          r(-2.2, -4, 4.4, 17, accColor);
+          ctx.beginPath(); ctx.arc(0, -6.4, 5.4, 0, Math.PI * 2); ctx.fillStyle = accColor; ctx.fill();
+          ctx.beginPath(); ctx.arc(2.6, -8.6, 3.2, 0, Math.PI * 2); ctx.fillStyle = '#fff8ea'; ctx.fill();
+          ctx.restore();
+        } else if (acc === 'magnifier') {
+          ctx.beginPath(); ctx.arc(23, -27, 9, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(186,230,253,0.45)'; ctx.fill();
+          ctx.strokeStyle = '#475569'; ctx.lineWidth = 3; ctx.stroke();
+          strand(29.4, -20.4, 33, -16, 36, -11, '#92400e', 4.4);
+          r(18.4, -31.6, 5.4, 2.6, 'rgba(255,255,255,0.9)');
+        }
+      }
+      if (skinAcc === 'hat' || skinAcc === 'glasses' || skinAcc === 'antenna') {
+        if (skinAcc === 'hat') {
+          r(-19, -79, 38, 4.4, '#334155'); rr(-11, -91, 22, 13, 3, '#334155', null); r(-11, -81, 22, 3.4, c);
+        } else if (skinAcc === 'glasses') {
+          rr(-13.6, -67.5, 12.4, 10.5, 3.4, 'rgba(17,24,39,0.16)', '#111827');
+          rr(1.2, -67.5, 12.4, 10.5, 3.4, 'rgba(17,24,39,0.16)', '#111827');
+          r(-1.4, -63.6, 2.8, 1.8, '#111827');
+        } else {
+          r(-1.4, -96, 2.8, 12, c);
+          ctx.beginPath(); ctx.arc(0, -97.5, 4.6, 0, Math.PI * 2); ctx.fillStyle = '#f5c451'; ctx.fill();
+        }
       }
       ctx.restore();
-      // Vignette lembut bingkai potret
       const pv = ctx.createRadialGradient(pw / 2, ph * 0.45, ph * 0.28, pw / 2, ph * 0.5, ph * 0.72);
       pv.addColorStop(0, 'rgba(40,55,90,0)');
-      pv.addColorStop(1, 'rgba(40,55,90,0.18)');
+      pv.addColorStop(1, 'rgba(40,55,90,0.16)');
       ctx.fillStyle = pv; ctx.fillRect(0, 0, pw, ph);
       return true;
     } finally {
