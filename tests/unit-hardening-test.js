@@ -59,6 +59,23 @@ async function main() {
     assert.deepEqual(calls, ['m2']);
   });
 
+  await test('429 OpenCode mendinginkan semua oc/*, fallback lompat provider lain', async () => {
+    const calls = [];
+    const store = { get: () => ({ settings: { model: 'oc/big-pickle', fallbackModels: ['oc/deepseek-v4.1-flash-free','oc/mimo-v2.6-flash-free','groq/openai/gpt-oss-120b'], llmProvider: 'openai', ollamaUrl: 'http://x', llmMaxRetries: 0, llmRetryBaseMs: 1, llmRetryMaxMs: 5, llmMinIntervalMs: 0, llmMaxConcurrent: 2, llmMaxConcurrentPerModel: 1 } }), activity(){} };
+    const llm = new LLMClient(store);
+    llm.requestOnce = async (_p, body) => {
+      calls.push(body.model);
+      if (body.model.startsWith('oc/')) { const e = new Error('LLM HTTP 429: FreeUsageLimitError'); e.status = 429; e.rateLimit = true; throw e; }
+      return { choices: [{ message: { content: 'ok' } }] };
+    };
+    const out = await llm.chat([{role:'user',content:'hi'}], { timeoutMs: 1000 });
+    assert.equal(out, 'ok');
+    // oc/* lain tidak dicoba satu-satu: limitnya se-akun.
+    assert.deepEqual(calls, ['oc/big-pickle', 'groq/openai/gpt-oss-120b']);
+    assert.equal(llm.isInCooldown('oc/iceman-free'), true);
+    assert.equal(llm.isInCooldown('groq/qwen/qwen3.8-27b'), false);
+  });
+
   await test('global concurrency limit respected', async () => {
     const store = { get: () => ({ settings: { model: 'm1', fallbackModels: [], llmProvider: 'openai', ollamaUrl: 'http://x', llmMaxRetries: 0, llmRetryBaseMs: 1, llmRetryMaxMs: 5, llmMinIntervalMs: 0, llmMaxConcurrent: 2, llmMaxConcurrentPerModel: 1 } }), activity(){} };
     const llm = new LLMClient(store);
