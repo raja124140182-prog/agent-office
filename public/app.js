@@ -1806,6 +1806,18 @@
   Office.setReportHandler(onReportEvents);
   bind();
 
+  // Gambar hasil tugas bisa menunjuk file yang sudah tidak ada (mis. placeholder
+  // dari laporan lama). Event 'error' tidak bubble, jadi pakai fase capture agar
+  // ikon gambar rusak diganti keterangan teks yang jelas.
+  document.addEventListener('error', (e) => {
+    const el = e.target;
+    if (!el || el.tagName !== 'IMG' || !el.classList.contains('result-image')) return;
+    const note = document.createElement('span');
+    note.className = 'result-image-missing';
+    note.textContent = `[gambar tidak tersedia: ${el.alt || 'hasil'}]`;
+    el.replaceWith(note);
+  }, true);
+
   API.get('/api/state').then((s) => {
     setState(s);
     loadStatus();

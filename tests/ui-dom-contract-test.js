@@ -52,4 +52,15 @@ assert.match(html, /id="report-popup-room"[\s\S]{0,200}value="off" selected/, 'p
 assert.match(app, /timeZone:\s*'Asia\/Jakarta'/, 'format jam harus memakai Asia/Jakarta');
 assert.match(app, /setInterval\([\s\S]{0,120}renderClock[\s\S]{0,40},\s*1000\)/, 'jam harus diperbarui tiap detik');
 
+// Gambar hasil tugas yang file-nya tidak ada harus diganti keterangan teks
+// (bukan ikon gambar rusak). Error gambar tidak bubble -> listener fase capture.
+assert.match(app, /document\.addEventListener\('error',[\s\S]{0,600}\}, true\)/, 'harus ada listener error capture untuk gambar hasil');
+assert.match(app, /result-image-missing/, 'harus ada penanda gambar hasil yang tidak tersedia');
+const css = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
+assert.match(css, /\.result-image-missing\s*\{/, 'style .result-image-missing harus ada');
+
+// Tanggal file: daftar file menampilkan mtime format Indonesia (WIB).
+assert.match(app, /function formatFileDate\(mtime\)/, 'harus ada formatter tanggal file');
+assert.match(app, /class="file-date"/, 'baris file harus memuat elemen .file-date');
+
 console.log(`OK  - kontrak DOM: ${refIds.size} referensi ID di app.js tersedia di index.html`);
