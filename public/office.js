@@ -137,7 +137,16 @@
   };
   let currentRoom = 'all';
   function setRoom(room) {
-    currentRoom = ROOMS.some((r) => r.id === room) ? room : 'all';
+    const next = ROOMS.some((r) => r.id === room) ? room : 'all';
+    const changed = next !== currentRoom;
+    currentRoom = next;
+    // Pindah ruangan = pindah halaman: posisi render agen di-seed ulang ke
+    // meja ruangan tujuan, dan agen ruangan lain dibuang dari peta render
+    // supaya tidak dirender/digerakkan sama sekali (hemat & tidak berat).
+    if (changed) {
+      drawPos.clear();
+      routes.clear();
+    }
     return currentRoom;
   }
   function agentInRoom(agent, room) {

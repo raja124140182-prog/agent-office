@@ -34,19 +34,7 @@
         <h2>Kantor Virtual <span class="muted">/ ruangan per divisi • live</span></h2>
         <div class="head-actions">
           <div class="legend" id="legend"></div>
-          <label class="report-popup-picker" title="Halaman ruangan per divisi, hanya ruangan aktif yang dirender">
-            🏠 Ruangan
-            <select id="office-room">
-              <option value="all" selected>Semua Ruangan</option>
-              <option value="leadership">Lantai Pimpinan</option>
-              <option value="engineering">Engineering</option>
-              <option value="research">Research</option>
-              <option value="design">Design</option>
-              <option value="ops">Operations</option>
-              <option value="qa">QA</option>
-              <option value="lounge">Lounge &amp; Server</option>
-            </select>
-          </label>
+          <nav class="room-nav" id="room-nav" aria-label="Navigasi ruangan per divisi" title="Klik ruangan untuk pindah halaman (redirect hash)"></nav>
           <label class="report-popup-picker" title="Pop-up laporan gaya game hanya untuk ruangan yang dipilih">
             💬 Pop-up laporan
             <select id="report-popup-room">
@@ -70,6 +58,12 @@
       </div>
       <div class="stage" id="stage">
         <canvas id="office" width="1920" height="1080" aria-label="Kantor virtual agen AI"></canvas>
+        <div class="room-loading" id="room-loading" hidden role="status" aria-live="polite">
+          <div class="room-loading-box">
+            <span class="room-loading-spin" aria-hidden="true"></span>
+            <span class="room-loading-text" id="room-loading-text">Memuat ruangan…</span>
+          </div>
+        </div>
         <div class="meeting-bar" id="meeting-bar" hidden>
           <span class="tag">DISKUSI</span>
           <input id="meeting-topic" placeholder="Judul rapat, mis. Mekanik battle koleksi makhluk" />

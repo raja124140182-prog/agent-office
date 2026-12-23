@@ -67,6 +67,9 @@
     reportTyping: false,
     reportTypeTimer: null,
     reportAutoTimer: null,
+    // Konfirmasi dua langkah proyek: id proyek yang tombolnya sudah "armed"
+    // (klik pertama), supaya teks tombol tidak kembali normal saat re-render.
+    confirmArmed: new Map(),
   };
 
   const DIV_FOLDERS = [
@@ -226,6 +229,83 @@
   function closeReportPopup() {
     reportQueue().clear();
     hideReportPopup();
+  }
+
+  /* ---------- Navigasi ruangan per divisi: tombol, loading, hash redirect ---------- */
+  // Klik tombol ruangan -> tampil loading -> alamat jadi #room=nama -> ruangan
+  // tujuan dirender (hanya ruangan itu). Tombol Back browser kembali ke ruangan
+  // sebelumnya karena tiap perpindahan menambah entri riwayat lewat hash.
+  const ROOM_HASH_RE = /^#room=([a-z0-9-]+)$/i;
+  let roomNavBusy = false;
+
+  function roomList() {
+    return (window.Office && Office._rooms && Office._rooms.ROOMS) || [];
+  }
+  function currentRoomId() {
+    return (window.Office && Office.getRoom) ? Office.getRoom() : 'all';
+  }
+  function roomFromHash() {
+    const m = ROOM_HASH_RE.exec(String(window.location.hash || ''));
+    const id = m ? m[1] : '';
+    return roomList().some((r) => r.id === id) ? id : 'all';
+  }
+  function roomLabel(id) {
+    return (roomList().find((r) => r.id === id) || {}).label || 'Semua Ruangan';
+  }
+  function renderRoomNav() {
+    const nav = $('#room-nav');
+    if (!nav) return;
+    const current = currentRoomId();
+    nav.innerHTML = roomList().map((r) => {
+      const on = r.id === current;
+      return `<button type="button" class="room-btn${on ? ' active' : ''}" data-room="${esc(r.id)}" aria-pressed="${on ? 'true' : 'false'}" title="Pindah ke ${esc(r.label)}"><span class="room-dot"></span>${esc(r.label)}</button>`;
+    }).join('');
+  }
+  function showRoomLoading(id) {
+    const box = $('#room-loading');
+    const txt = $('#room-loading-text');
+    if (txt) txt.textContent = `Memuat ${roomLabel(id)}…`;
+    if (box) box.hidden = false;
+  }
+  function hideRoomLoading() {
+    const box = $('#room-loading');
+    if (box) box.hidden = true;
+  }
+  function applyRoom(id) {
+    const room = roomList().some((r) => r.id === id) ? id : 'all';
+    if (window.Office && Office.setRoom) Office.setRoom(room);
+    renderRoomNav();
+    return room;
+  }
+  function navigateRoom(id) {
+    if (roomNavBusy) return;
+    const room = roomList().some((r) => r.id === id) ? id : 'all';
+    if (room === currentRoomId()) { renderRoomNav(); return; }
+    roomNavBusy = true;
+    showRoomLoading(room);
+    const target = `#room=${room}`;
+    // Redirect seperti pindah halaman: alamat berubah dulu (#room=nama),
+    // hashchange memicu render ruangan tujuan, lalu loading ditutup.
+    window.setTimeout(() => {
+      if (window.location.hash === target) {
+        applyRoom(room);
+        window.setTimeout(() => { hideRoomLoading(); roomNavBusy = false; }, 260);
+      } else {
+        window.location.hash = target;
+      }
+    }, 320);
+  }
+  function syncRoomFromHash() {
+    const room = roomFromHash();
+    if (room !== currentRoomId()) {
+      showRoomLoading(room);
+      applyRoom(room);
+      window.setTimeout(() => { hideRoomLoading(); roomNavBusy = false; }, 320);
+    } else {
+      applyRoom(room);
+      hideRoomLoading();
+      roomNavBusy = false;
+    }
   }
 
   // Kejadian laporan nyata dari office.js; disaring ruangan pilihan pengguna.
@@ -408,11 +488,18 @@
               <button class="btn tiny ghost project-doc-copy" data-project-id="${esc(p.id)}" data-kind="report">📋 Salin laporan</button>
             </div>
           </div>` : ''}
-        ${canConfirm ? `
+        ${canConfirm ? (() => {
+          const undecided = (p.plan?.checklist?.items || []).filter((i) => i.status === 'undecided');
+          const armed = ui.confirmArmed.get(p.id) === true;
+          const label = undecided.length
+            ? (armed ? 'Klik lagi untuk setujui asumsi &amp; bagi tugas' : 'Setujui asumsi &amp; bagi tugas')
+            : 'Konfirmasi &amp; bagi tugas';
+          const tip = undecided.length ? undecided.map((i) => `- ${i.label}: ${i.assumption}`).join('\n') : '';
+          return `
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-            <button class="btn tiny primary project-confirm" data-id="${esc(p.id)}">${(p.plan?.checklist?.items || []).some((i) => i.status === 'undecided') ? 'Setujui asumsi &amp; bagi tugas' : 'Konfirmasi &amp; bagi tugas'}</button>
+            <button class="btn tiny primary project-confirm${armed ? ' armed' : ''}" data-id="${esc(p.id)}"${tip ? ` title="${esc(tip)}"` : ''}>${label}</button>
             <button class="btn tiny ghost project-feedback" data-id="${esc(p.id)}">Kirim masukan/revisi</button>
-          </div>` : ''}
+          </div>`; })() : ''}
       </div>`;
     }).join('');
   }
@@ -1149,10 +1236,17 @@
     $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
 
     // Pop-up laporan RPG: pemilih ruangan, klik untuk lanjut, tutup semua.
-    const roomSelect = $('#office-room');
-    if (roomSelect) roomSelect.addEventListener('change', (e) => {
-      if (window.Office && window.Office.setRoom) window.Office.setRoom(e.target.value);
-    });
+    const roomNav = $('#room-nav');
+    if (roomNav) {
+      roomNav.addEventListener('click', (e) => {
+        const btn = e.target.closest('.room-btn');
+        if (!btn) return;
+        navigateRoom(btn.dataset.room);
+      });
+      window.addEventListener('hashchange', () => syncRoomFromHash());
+      renderRoomNav();
+      syncRoomFromHash();
+    }
     $('#report-popup-room').addEventListener('change', (e) => {
       ui.reportPopupRoom = e.target.value;
       applyReportPopupRoom();
@@ -1391,14 +1485,22 @@
         if (undecided.length) {
           // Konfirmasi dua langkah di halaman, bukan confirm() native:
           // dialog native tidak bisa disetujui lewat kontrol browser Muse.
-          if (confirmBtn.dataset.armed !== '1') {
-            confirmBtn.dataset.armed = '1';
+          // Status "armed" disimpan di ui.confirmArmed agar teks tombol
+          // bertahan walau daftar proyek di-render ulang oleh event SSE.
+          if (ui.confirmArmed.get(confirmBtn.dataset.id) !== true) {
+            ui.confirmArmed.set(confirmBtn.dataset.id, true);
+            confirmBtn.classList.add('armed');
             confirmBtn.textContent = 'Klik lagi untuk setujui asumsi & bagi tugas';
             confirmBtn.title = undecided.map((i) => `- ${i.label}: ${i.assumption}`).join('\n');
-            setTimeout(() => { delete confirmBtn.dataset.armed; }, 15000);
+            setTimeout(() => {
+              ui.confirmArmed.delete(confirmBtn.dataset.id);
+              const live = document.querySelector(`.project-confirm[data-id="${confirmBtn.dataset.id}"]`);
+              if (live) { live.classList.remove('armed'); live.textContent = 'Setujui asumsi & bagi tugas'; }
+            }, 15000);
             return;
           }
           acceptAssumptions = true;
+          ui.confirmArmed.delete(confirmBtn.dataset.id);
         }
         confirmBtn.disabled = true;
         const r = await API.post('/api/project/' + confirmBtn.dataset.id + '/confirm', { confirm: true, acceptAssumptions });
