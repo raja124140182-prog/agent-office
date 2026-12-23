@@ -63,7 +63,7 @@
     if (frame >= 0) {
       return { kind: 'walk', index: asset.index, sheet: asset.walk.sheet, row: asset.walk.row, frame, flip: o.facing < 0 };
     }
-    return { kind: 'idle', index: asset.index, sheet: asset.idle.sheet, row: asset.idle.row, frame: idleFrameAt(o.time, asset.index), col: asset.sprite.col, flip: o.facing < 0 };
+    return { kind: 'stand', index: asset.index, sheet: asset.idle.sheet, row: asset.idle.row, frame: idleFrameAt(o.time, asset.index), col: asset.sprite.col, flip: o.facing < 0 };
   }
   // Meja di dunia 1600x900 sesuai area karpet latar baru: pimpinan emas
   // atas-tengah, research biru kiri-tengah, ops merah kiri, qa ungu
@@ -489,23 +489,18 @@
       ctx.drawImage(assets.walk[choice.sheet], cell.x, cell.y, cell.w, cell.h, -width / 2, -height, width, height);
       ctx.restore();
       drawn = true;
-    } else if (asset && choice && choice.kind === 'idle' && assets.idle[choice.sheet]
-      && assets.idleCells[choice.sheet] && assets.idleCells[choice.sheet][choice.row]
-      && assets.idleCells[choice.sheet][choice.row][choice.frame]) {
-      const cell = assets.idleCells[choice.sheet][choice.row][choice.frame];
-      const width = height * (cell.w / cell.h);
-      ctx.save(); ctx.translate(p.x, feetY);
-      if (choice.flip) ctx.scale(-1, 1);
-      ctx.drawImage(assets.idle[choice.sheet], cell.x, cell.y, cell.w, cell.h, -width / 2, -height, width, height);
-      ctx.restore();
-      drawn = true;
     } else if (assets.sprites && asset) {
       const cells = assets.spriteCells && assets.spriteCells[asset.sprite.row];
       const cell = cells && cells[asset.sprite.col];
-      // Napas halus saat diam: tinggi berubah tipis, kaki tetap napak.
+      // Hidup saat diam: napas halus, bobbing mengetik kecil, dan
+      // sesekali minum kopi dari cangkir aset di mejanya.
+      const phase = (time / 1000 + asset.index * 1.7) % 14;
+      const sipping = !p.moving && phase > 11.5;
+      const typing = !p.moving && !sipping && (agent.status === 'working' || agent.status === 'chatting');
       const breathe = p.moving ? 1 : 1 + Math.sin(time / 900 + p.x * 0.03) * 0.012;
+      const bob = typing ? Math.abs(Math.sin(time / 180 + asset.index)) * 2.2 : 0;
       const drawH = height * breathe;
-      ctx.save(); ctx.translate(p.x, feetY);
+      ctx.save(); ctx.translate(p.x, feetY - bob);
       if (p.facing < 0) ctx.scale(-1, 1);
       if (cell) {
         const width = drawH * (cell.w / cell.h);
@@ -516,6 +511,14 @@
         ctx.drawImage(sheet, asset.sprite.col * sw, asset.sprite.row * sh, sw, sh, -width / 2, -drawH, width, drawH);
       }
       ctx.restore();
+      if (sipping && assets.props && assets.propCells) {
+        const cup = assets.propCells[2] && assets.propCells[2][3];
+        if (cup) {
+          const lift = Math.sin(Math.min(1, (phase - 11.5) / 2.5) * Math.PI) * 16;
+          const cw = 22 * (cup.w / cup.h);
+          ctx.drawImage(assets.props, cup.x, cup.y, cup.w, cup.h, p.x + 14, p.y - 52 - lift, cw, 22);
+        }
+      }
       drawn = true;
     }
     if (!drawn) {

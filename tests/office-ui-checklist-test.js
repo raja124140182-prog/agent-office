@@ -256,7 +256,7 @@ async function main() {
     assert.equal(walkingLeft.kind, 'walk');
     assert.equal(walkingLeft.flip, true, 'bergerak ke kiri di-flip horizontal');
     const idle = W.spriteChoice('rin', { moving: false, time: 99999, facing: 1 });
-    assert.equal(idle.kind, 'idle', 'diam/working memakai sprite idle');
+    assert.equal(idle.kind, 'stand', 'diam/working memakai sprite utuh interaktif');
     assert.ok(idle.frame >= 0 && idle.frame < 4, 'diam memakai frame idle duduk mengetik');
     assert.equal(idle.sheet, 0); assert.equal(idle.row, 7);
     const idleFrames = [0,1,2,3,4].map((i) => W.idleFrameAt(i * W.IDLE_FRAME_MS, 0));
