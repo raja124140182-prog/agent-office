@@ -3,7 +3,7 @@
  * Tes: (a) idle di meja bukan home, (b) rute lapor pekerja->kepala->kembali
  * dan kepala->Nova, (c) endpoint file memuat mtime + urutan terbaru,
  * (d) checklist Nova web/game + gerbang item belum diputuskan,
- * (e) penampilan khas beda untuk 27 agen (LOOKS).
+ * (e) pemetaan aset gambar 27 agen unik.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -54,7 +54,7 @@ async function main() {
       assert.deepEqual(a.pos, a.desk, `${a.id} pos harus di meja`);
       assert.deepEqual(a.target, a.desk, `${a.id} target harus di meja`);
       assert.ok(a.pos.y < 840, `${a.id} tidak di baris bawah`);
-      assert.deepEqual(Office._route.idleGoal(a), a.desk);
+      assert.deepEqual(Office._route.idleGoal(a), Office._assets.deskOf(a), `${a.id} idle di meja area latar baru`);
     }
     // Tidak ada dua agen di titik yang sama (tidak menumpuk).
     const seen = new Set(agents.map((a) => `${a.pos.x},${a.pos.y}`));
@@ -84,12 +84,12 @@ async function main() {
     const steps = Office._route.reportRoute(rin, s.agents, s.departments, 'Implementasi HTML');
     const report = steps.find((x) => x.kind === 'report');
     assert.ok(report, 'ada langkah lapor');
-    assert.equal(report.x, kai.desk.x - 64);
-    assert.equal(report.y, kai.desk.y + 18);
+    assert.equal(report.x, Office._assets.deskOf(kai).x - 58);
+    assert.equal(report.y, Office._assets.deskOf(kai).y + 16);
     assert.match(report.bubble, /Lapor, Kai/);
     assert.ok(report.pauseMs > 0);
     const lastStep = steps[steps.length - 1];
-    assert.deepEqual({ x: lastStep.x, y: lastStep.y }, rin.desk, 'kembali ke meja sendiri');
+    assert.deepEqual({ x: lastStep.x, y: lastStep.y }, Office._assets.deskOf(rin), 'kembali ke meja sendiri');
   });
 
   await test('(b) rute lapor kepala divisi -> Nova -> kembali; Nova tidak jalan', async () => {
@@ -99,7 +99,7 @@ async function main() {
     const nova = s.agents.find((a) => a.id === 'nova');
     const steps = Office._route.reportRoute(kai, s.agents, s.departments, 'Bagian engineering');
     const report = steps.find((x) => x.kind === 'report');
-    assert.equal(report.x, nova.desk.x - 64);
+    assert.equal(report.x, Office._assets.deskOf(nova).x - 58);
     assert.match(report.bubble, /Lapor, Nova/);
     assert.deepEqual(Office._route.reportRoute(nova, s.agents, s.departments, 'x'), []);
   });
@@ -197,32 +197,33 @@ async function main() {
     const task = store.get().tasks.find((t) => t.projectId === res.id);
     assert.match(task.description, /Checklist disetujui/);
   });
-  await test('(e) 27 agen punya penampilan khas yang beda-beda', async () => {
+  await test('(e) pemetaan aset gambar 27 agen unik (sprite + potret + meja)', async () => {
     const { store } = makeStore();
     const agents = store.get().agents;
-    const looks = Office._looks;
-    assert.ok(looks, 'LOOKS diekspos');
-    const combos = new Set();
+    const A = Office._assets;
+    assert.equal(A.AGENT_ORDER.length, 27);
+    const spriteCells = new Set(), portraitCells = new Set(), desks = new Set();
     for (const a of agents) {
-      const look = looks[a.id];
-      assert.ok(look, `${a.id} punya penampilan khas`);
-      for (const k of ['skin', 'hair', 'hairStyle', 'outfit', 'cloth', 'acc']) {
-        assert.ok(look[k], `${a.id}.${k} terisi`);
-      }
-      combos.add([look.skin, look.hair, look.hairStyle, look.outfit, look.cloth, look.acc].join('|'));
+      const asset = A.assetFor(a.id);
+      assert.ok(asset, `${a.id} punya aset`);
+      spriteCells.add(`${asset.sprite.col},${asset.sprite.row}`);
+      portraitCells.add(`${asset.portrait.sheet},${asset.portrait.col},${asset.portrait.row}`);
+      const d = A.deskOf(a);
+      desks.add(`${d.x},${d.y}`);
+      assert.ok(d.x > 0 && d.x < 1600 && d.y > 0 && d.y < 900, `${a.id} meja di dalam dunia`);
     }
-    assert.equal(combos.size, 27, 'kombinasi penampilan semua agen berbeda');
-    // Aksesori khas sesuai peran
-    assert.equal(looks.nova.acc, 'tie');
-    assert.equal(looks.echo.acc, 'headset');
-    assert.equal(looks.kai.outfit, 'hoodie');
-    assert.equal(looks.sage.acc, 'glasses');
-    assert.equal(looks.pixel.acc, 'beret');
-    assert.equal(looks.bolt.outfit, 'vest');
-    assert.equal(looks.aegis.acc, 'badge');
-    assert.equal(looks.neo.acc, 'headphones');
-    assert.equal(looks.noa.acc, 'palette');
-    assert.equal(looks.tess.acc, 'controller');
+    assert.equal(spriteCells.size, 27, 'sel sprite semua unik');
+    assert.equal(portraitCells.size, 27, 'sel potret semua unik');
+    assert.equal(desks.size, 27, 'meja semua unik, tidak menumpuk');
+    assert.equal(A.assetFor('nova').index, 0);
+    assert.equal(A.assetFor('tess').index, 26);
+    assert.equal(A.assetFor('tidak-ada'), null);
+    for (const f of [A.ASSET_FILES.background, A.ASSET_FILES.sprites, ...A.ASSET_FILES.portraits]) {
+      const file = path.join(__dirname, '..', 'public', f);
+      assert.ok(fs.existsSync(file) && fs.statSync(file).size > 100000, `aset ${f} ada di repo`);
+    }
+    const officeJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'office.js'), 'utf8');
+    assert.ok(!officeJs.includes('LOOKS'), 'gambar prosedural lama sudah dibuang');
   });
 }
 

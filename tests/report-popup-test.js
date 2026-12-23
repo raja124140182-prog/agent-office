@@ -7,7 +7,7 @@
  * (c) ekspresi sesuai jenis laporan (selesai bangga, gagal/eskalasi khawatir,
  *     QA setuju senang, QA menolak tegas),
  * (d) kejadian lama saat halaman dimuat tidak memicu pop-up,
- * (e) potret tergambar prosedural dari LOOKS (canvas stub mencatat draw calls).
+ * (e) potret dari portrait sheet + badge emosi.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -144,7 +144,7 @@ async function main() {
     Office.setReportHandler(null);
   });
 
-  await test('(e) potret setengah badan besar tergambar dari LOOKS untuk tiap ekspresi', async () => {
+  await test('(e) potret dari portrait sheet + badge emosi tiap ekspresi', async () => {
     for (const expression of ['proud', 'happy', 'stern', 'worried']) {
       const calls = [];
       const gradient = { addColorStop: () => {} };
@@ -158,9 +158,14 @@ async function main() {
       stubCtx.measureText = () => ({ width: 10 });
       const canvasStub = { width: 288, height: 360, getContext: () => stubCtx };
       assert.equal(Office.drawPortrait(canvasStub, byId('rin'), expression), true, `potret ${expression}`);
-      assert.ok(calls.length > 80, `draw calls potret ${expression} cukup (${calls.length})`);
+      const badge = P.EMOTION_BADGES[expression];
+      assert.ok(badge && badge.symbol, `badge emosi ${expression}`);
+      assert.ok(calls.some((c) => c[0] === 'fillText' && c[1] === badge.symbol), `badge ${expression} tergambar`);
     }
-    // Agen tanpa LOOKS / canvas tidak valid tidak melempar error.
+    // Pemetaan potret agen konsisten: rin indeks 7 -> sheet 0 sel (1,2).
+    const rinAsset = Office._assets.assetFor('rin');
+    assert.deepEqual(
+      [rinAsset.portrait.sheet, rinAsset.portrait.col, rinAsset.portrait.row], [0, 1, 2]);
     assert.equal(Office.drawPortrait(null, byId('rin'), 'proud'), false);
     assert.equal(Office.drawPortrait({ width: 10, height: 10, getContext: () => null }, byId('rin'), 'proud'), false);
   });
