@@ -22,6 +22,7 @@ const tests = [
   { name: 'office-ui-checklist', cmd: process.execPath, args: ['tests/office-ui-checklist-test.js'] },
   { name: 'syntax-check-office', cmd: process.execPath, args: ['--check', 'public/office.js'] },
   { name: 'report-popup', cmd: process.execPath, args: ['tests/report-popup-test.js'] },
+  { name: 'chat-timeout', cmd: process.execPath, args: ['tests/chat-timeout-test.js'] },
 ];
 
 let failed = 0;

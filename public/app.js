@@ -774,7 +774,10 @@
     const log = $('#' + kind + '-log');
     const msgs = ui.state.messages.filter((m) => !m.agentId || m.agentId === agent.id || m.kind === 'system');
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 90;
-    const sig = agent.id + ':' + msgs.length;
+    // Riwayat dipangkas ke 200 pesan: jumlah bisa tetap sama walau ada pesan
+    // baru, jadi signature WAJIB memuat id + waktu pesan terakhir.
+    const last = msgs[msgs.length - 1];
+    const sig = `${agent.id}:${msgs.length}:${last ? `${last.id || ''}@${last.ts || ''}` : ''}`;
 
     if (log.dataset.sig !== sig) {
       log.innerHTML = msgs.map((m) => {

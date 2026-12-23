@@ -63,4 +63,18 @@ assert.match(css, /\.result-image-missing\s*\{/, 'style .result-image-missing ha
 assert.match(app, /function formatFileDate\(mtime\)/, 'harus ada formatter tanggal file');
 assert.match(app, /class="file-date"/, 'baris file harus memuat elemen .file-date');
 
+// Panel chat harus re-render walau riwayat dipangkas 200 pesan: signature
+// tidak boleh hanya bergantung pada jumlah pesan (id + waktu terakhir wajib).
+assert.match(app, /const sig = `\$\{agent\.id\}:\$\{msgs\.length\}:\$\{last \? `\$\{last\.id \|\| ''\}@\$\{last\.ts \|\| ''\}` : ''\}`/,
+  'signature panel chat harus memuat id & waktu pesan terakhir');
+assert.match(app, /log\.dataset\.sig !== sig/, 'panel chat harus membandingkan signature');
+
+// Status agen chatting yang gagal/timeout harus pulih: engine wajib punya
+// jaring pengaman di tick() dan pemulihan saat load di store.
+const engineSrc = fs.readFileSync(path.join(ROOT, 'lib/engine.js'), 'utf8');
+assert.match(engineSrc, /a\.status === 'chatting' && a\.chatUntil && now > a\.chatUntil/, 'tick() wajib memulihkan chatting kadaluarsa');
+assert.match(engineSrc, /async withDeadline\(/, 'chat harus punya batas waktu keras');
+const storeSrc = fs.readFileSync(path.join(ROOT, 'lib/store.js'), 'utf8');
+assert.match(storeSrc, /runtime\.status === 'chatting' && \(!runtime\.chatUntil \|\| runtime\.chatUntil < Date\.now\(\)\)/, 'load() wajib memulihkan chatting tanpa tenggat');
+
 console.log(`OK  - kontrak DOM: ${refIds.size} referensi ID di app.js tersedia di index.html`);
