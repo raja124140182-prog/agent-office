@@ -34,6 +34,20 @@
         <h2>Kantor Virtual <span class="muted">/ ruangan per divisi • live</span></h2>
         <div class="head-actions">
           <div class="legend" id="legend"></div>
+          <label class="report-popup-picker" title="Pop-up laporan gaya game hanya untuk ruangan yang dipilih">
+            💬 Pop-up laporan
+            <select id="report-popup-room">
+              <option value="off" selected>Mati</option>
+              <option value="all">Semua ruangan</option>
+              <option value="leadership">Lantai Pimpinan</option>
+              <option value="engineering">Engineering</option>
+              <option value="research">Research</option>
+              <option value="design">Design</option>
+              <option value="ops">Operations</option>
+              <option value="qa">QA</option>
+              <option value="lounge">Lounge &amp; Server</option>
+            </select>
+          </label>
           <button class="btn tiny ghost" id="btn-meeting" title="Diskusi/rapat pimpinan &amp; tim">🗣 Diskusi</button>
           <button class="btn tiny ghost" id="btn-workhours" title="Semua agen duduk di meja masing-masing">🕘 Jam Kerja</button>
           <button class="btn tiny ghost" id="btn-hd" title="Ganti tampilan HD / Retro">Tampilan: HD</button>
@@ -57,6 +71,25 @@
           <button class="btn tiny ghost" id="meeting-end">Akhiri</button>
           <button class="btn tiny ghost" id="meeting-close" title="Tutup panel">✕</button>
           <textarea id="meeting-detail" rows="2" placeholder="Detail / agenda — membahas tentang apa, dan langkah selanjutnya apa. Bisa diisi ulang saat Lanjutkan."></textarea>
+        </div>
+        <div class="report-popup" id="report-popup" hidden role="dialog" aria-live="polite" aria-label="Pop-up laporan agen">
+          <div class="report-popup-portrait">
+            <canvas id="report-popup-portrait" width="192" height="192" aria-hidden="true"></canvas>
+          </div>
+          <div class="report-popup-body">
+            <div class="report-popup-head">
+              <span class="report-popup-name" id="report-popup-name">—</span>
+              <span class="report-popup-kind" id="report-popup-kind"></span>
+              <span class="report-popup-queue" id="report-popup-queue" hidden></span>
+              <button class="report-popup-close" id="report-popup-close" title="Tutup pop-up laporan" aria-label="Tutup pop-up laporan">✕</button>
+            </div>
+            <div class="report-popup-role" id="report-popup-role"></div>
+            <p class="report-popup-text" id="report-popup-text"></p>
+            <div class="report-popup-actions">
+              <button class="btn tiny ghost" id="report-popup-skip">Lewati teks ▸▸</button>
+              <span class="report-popup-hint">klik kotak untuk lanjut</span>
+            </div>
+          </div>
         </div>
         <div class="stage-hint">Klik agen untuk chat • Scroll untuk zoom • Drag untuk geser peta • Ruangan per divisi &amp; Lantai Pimpinan</div>
       </div>

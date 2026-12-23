@@ -6,7 +6,10 @@
  *  - pekerja selesai  -> jalan ke meja kepala divisinya, bubble laporan, kembali
  *  - kepala divisi selesai -> jalan menemui Nova, bubble, kembali
  *  - mulai bekerja -> jalan ke mejanya (target state)
- * API global: window.Office { init, setState, setMode, setHD, setSkins, fitToView }
+ * Pop-up laporan gaya dialog RPG: kejadian laporan nyata (tugas selesai/
+ * gagal/eskalasi, QA setuju/tolak) diteruskan ke handler UI; UI menyaringnya
+ * per ruangan pilihan pengguna dan menggambar potret+ekspresi dari LOOKS.
+ * API global: window.Office { init, setState, setMode, setHD, setSkins, fitToView, setReportHandler, drawPortrait }
  */
 (function () {
   'use strict';
@@ -76,7 +79,9 @@
   const drawPos = new Map();   // id -> {x,y,facing,moving}
   const routes = new Map();    // id -> {steps:[{x,y,bubble,pauseMs}], idx, pauseUntil}
   const prevTaskStatus = new Map();
+  const prevTaskReview = new Map(); // id tugas -> tanda tangan review QA terakhir
   let stateSeen = false;
+  let onReport = null;              // handler pop-up laporan (diatur UI)
 
   const cam = { x: 0, y: 0, z: 1 };
   let dragging = false;
@@ -152,6 +157,139 @@
       }
     }
     return out;
+  }
+
+  /* ============ Pop-up laporan RPG (logika murni, bisa dites) ============ */
+
+  const POPUP_ROOMS = ['off', 'all', 'leadership', 'engineering', 'research', 'design', 'ops', 'qa', 'lounge'];
+
+  // Ruangan tempat agen berada (dari posisi meja; fallback floor/departemen).
+  function roomOfAgent(agent) {
+    if (!agent) return null;
+    if (agent.desk) {
+      const room = ROOMS.find((rm) => agent.desk.x >= rm.x && agent.desk.x <= rm.x + rm.w
+        && agent.desk.y >= rm.y && agent.desk.y <= rm.y + rm.h);
+      if (room) return room.id;
+    }
+    if (agent.floor && ROOMS.some((rm) => rm.id === agent.floor)) return agent.floor;
+    if (agent.department === 'brain') return 'leadership';
+    return ROOMS.some((rm) => rm.id === agent.department) ? agent.department : null;
+  }
+
+  // Ekspresi potret per jenis laporan.
+  function expressionFor(kind) {
+    if (kind === 'done') return 'proud';          // selesai: bangga/senyum
+    if (kind === 'qa-approved') return 'happy';   // QA setuju: senang
+    if (kind === 'qa-rejected') return 'stern';   // QA menolak: tegas
+    return 'worried';                             // gagal/eskalasi: sedih/khawatir
+  }
+
+  function reviewSignature(task) {
+    const rv = task && task.review;
+    if (!rv || typeof rv.approved !== 'boolean') return '';
+    return `${rv.reviewer || ''}|${rv.approved ? 1 : 0}|${rv.at || ''}|${String(rv.note || '').slice(0, 80)}`;
+  }
+
+  /**
+   * Kejadian laporan BARU dari transisi state (bukan kejadian lama):
+   * tugas -> done/failed/escalated, dan review QA baru (setuju/tolak).
+   * prevStatus/prevReview adalah Map keadaan sebelumnya; pemanggil
+   * memperbaruinya setelah deteksi. Mengembalikan daftar kejadian
+   * {kind, expression, agentId, agentName, role, roomId, destRoomId,
+   *  destName, taskId, title, text}.
+   */
+  function detectReportEvents(prevStatus, prevReview, tasks, agents, departments) {
+    const events = [];
+    const byId = (id) => (agents || []).find((a) => a.id === id) || null;
+    for (const t of tasks || []) {
+      if (!t || !t.id) continue;
+      const title = String(t.title || 'tugas').slice(0, 90);
+      // Review QA baru.
+      const sig = reviewSignature(t);
+      if (sig && prevReview.get(t.id) !== undefined && prevReview.get(t.id) !== sig) {
+        const reviewer = byId(t.review.reviewer);
+        const author = byId(t.assignedTo);
+        if (reviewer) {
+          const approved = !!t.review.approved;
+          const note = String(t.review.note || '').trim().slice(0, 160);
+          events.push({
+            kind: approved ? 'qa-approved' : 'qa-rejected',
+            expression: expressionFor(approved ? 'qa-approved' : 'qa-rejected'),
+            agentId: reviewer.id, agentName: reviewer.name, role: reviewer.role || '',
+            roomId: roomOfAgent(reviewer),
+            destRoomId: author ? roomOfAgent(author) : roomOfAgent(reviewer),
+            destName: author ? author.name : '',
+            taskId: t.id, title,
+            text: approved
+              ? `QA menyetujui "${title}".${note ? ` ${note}` : ' Hasilnya lolos pemeriksaan.'}`
+              : `QA menolak "${title}".${note ? ` ${note}` : ' Perlu diperbaiki dulu.'}`,
+          });
+        }
+      }
+      // Transisi status akhir.
+      const before = prevStatus.get(t.id);
+      if (!before || before === t.status || !t.assignedTo) continue;
+      if (!['done', 'failed', 'escalated'].includes(t.status)) continue;
+      const agent = byId(t.assignedTo);
+      if (!agent) continue;
+      const head = headOf(agent, agents, departments);
+      const kind = t.status;
+      const reason = String(t.blockedReason || (t.review && t.review.note) || '').trim().slice(0, 160);
+      events.push({
+        kind,
+        expression: expressionFor(kind),
+        agentId: agent.id, agentName: agent.name, role: agent.role || '',
+        roomId: roomOfAgent(agent),
+        destRoomId: head ? roomOfAgent(head) : roomOfAgent(agent),
+        destName: head ? head.name : '',
+        taskId: t.id, title,
+        text: kind === 'done'
+          ? (head ? `Lapor, ${head.name}: "${title}" selesai. Hasilnya sudah siap diperiksa.`
+            : `"${title}" selesai. Hasilnya sudah siap diperiksa.`)
+          : kind === 'escalated'
+            ? `Lapor${head ? `, ${head.name}` : ''}: "${title}" dieskalasi dan butuh keputusan.${reason ? ` ${reason}` : ''}`
+            : `Lapor${head ? `, ${head.name}` : ''}: "${title}" gagal diselesaikan.${reason ? ` ${reason}` : ''}`,
+      });
+    }
+    return events;
+  }
+
+  // Pop-up hanya tampil untuk ruangan pilihan pengguna (pelapor atau tujuan).
+  function shouldShowReport(event, selection) {
+    if (!event || !selection || selection === 'off') return false;
+    if (selection === 'all') return true;
+    return event.roomId === selection || event.destRoomId === selection;
+  }
+
+  // Antrean laporan: satu tampil, sisanya menunggu giliran (tidak menumpuk).
+  function createReportQueue() {
+    let current = null;
+    const waiting = [];
+    return {
+      enqueue(events) {
+        for (const ev of events || []) {
+          if (current && current.taskId === ev.taskId && current.kind === ev.kind) continue;
+          if (waiting.some((w) => w.taskId === ev.taskId && w.kind === ev.kind)) continue;
+          waiting.push(ev);
+        }
+        if (!current && waiting.length) current = waiting.shift();
+        return current;
+      },
+      current: () => current,
+      waitingCount: () => waiting.length,
+      next() { current = waiting.length ? waiting.shift() : null; return current; },
+      clear() { current = null; waiting.length = 0; },
+      // Buang yang tidak lagi cocok dengan pilihan ruangan pengguna.
+      retain(selection) {
+        for (let i = waiting.length - 1; i >= 0; i--) {
+          if (!shouldShowReport(waiting[i], selection)) waiting.splice(i, 1);
+        }
+        if (current && !shouldShowReport(current, selection)) {
+          current = waiting.length ? waiting.shift() : null;
+        }
+        return current;
+      },
+    };
   }
 
   function goalFor(agent) {
@@ -762,6 +900,168 @@
     }
   }
 
+  /* ================= Potret laporan (dialog RPG, dari LOOKS) ================= */
+
+  // Wajah berekspresi di koordinat lokal sprite (kepala y -38..-24).
+  function drawExpression(expression, hair) {
+    const eye = '#243447';
+    if (expression === 'proud') {
+      // Mata senang melengkung + senyum terbuka + kilau bangga
+      ctx.strokeStyle = eye; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(-3, -29.6, 2.1, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+      ctx.beginPath(); ctx.arc(3.4, -29.6, 2.1, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+      r(-5.2, -33.7, 3.4, 1.2, hair); r(2, -33.7, 3.4, 1.2, hair);
+      ctx.beginPath(); ctx.arc(0.2, -27.6, 2.7, Math.PI * 0.08, Math.PI * 0.92);
+      ctx.fillStyle = '#7c3f36'; ctx.fill();
+      r(-1.8, -27.6, 4, 1.2, '#ffffff');
+    } else if (expression === 'happy') {
+      r(-4.4, -32, 3, 3.6, eye); r(2, -32, 3, 3.6, eye);
+      r(-3.4, -32, 1.1, 1.1, '#fff'); r(3, -32, 1.1, 1.1, '#fff');
+      r(-5, -33.6, 3.4, 1.2, hair); r(1.8, -33.6, 3.4, 1.2, hair);
+      ctx.strokeStyle = '#9a5b4f'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(0.2, -28.2, 2.8, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+    } else if (expression === 'stern') {
+      // Alis menukik tegas, mata menyipit, mulut datar
+      ctx.strokeStyle = hair; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-5.6, -33.9); ctx.lineTo(-1.4, -32.3); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(6, -33.9); ctx.lineTo(1.8, -32.3); ctx.stroke();
+      r(-4.6, -31.4, 3.2, 1.8, eye); r(1.8, -31.4, 3.2, 1.8, eye);
+      r(-2, -26.8, 4.4, 1.3, '#7c3f36');
+      // Urat kesal kecil di pelipis
+      ctx.strokeStyle = '#e11d63'; ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(7.6, -35.6); ctx.lineTo(9.2, -34); ctx.moveTo(9.2, -35.6); ctx.lineTo(7.6, -34);
+      ctx.stroke();
+    } else { // worried
+      // Alis terangkat khawatir, mata lebar, mulut kecil, tetes keringat
+      ctx.strokeStyle = hair; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-5.6, -32.7); ctx.lineTo(-1.6, -34.1); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(6, -32.7); ctx.lineTo(2, -34.1); ctx.stroke();
+      r(-4.6, -32.2, 3.2, 3.8, eye); r(1.8, -32.2, 3.2, 3.8, eye);
+      r(-3.6, -32.2, 1.2, 1.2, '#fff'); r(2.8, -32.2, 1.2, 1.2, '#fff');
+      ctx.beginPath(); ctx.ellipse(0.2, -26.6, 1.5, 1.9, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#7c3f36'; ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(9.4, -38); ctx.lineTo(11, -34.6); ctx.arc(9.4, -34.6, 1.7, 0, Math.PI);
+      ctx.closePath(); ctx.fillStyle = '#38bdf8'; ctx.fill();
+      r(8.6, -35.6, 1, 1.6, '#e0f2fe');
+    }
+    if (expression === 'proud' || expression === 'happy') {
+      r(-6.6, -28.4, 3.4, 2, 'rgba(244,114,182,0.55)');
+      r(3.8, -28.4, 3.4, 2, 'rgba(244,114,182,0.55)');
+    }
+    if (expression === 'proud') {
+      // Kilau bintang di samping kepala
+      ctx.fillStyle = '#f5c451';
+      [[-12, -38], [12.4, -42]].forEach(([sx, sy]) => {
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 3); ctx.lineTo(sx + 1, sy - 1); ctx.lineTo(sx + 3, sy);
+        ctx.lineTo(sx + 1, sy + 1); ctx.lineTo(sx, sy + 3); ctx.lineTo(sx - 1, sy + 1);
+        ctx.lineTo(sx - 3, sy); ctx.lineTo(sx - 1, sy - 1); ctx.closePath(); ctx.fill();
+      });
+    }
+  }
+
+  /**
+   * Gambar potret besar agen ke canvas kecil (dialog laporan), prosedural
+   * dari LOOKS yang sama dengan sprite kantor. Mengembalikan true bila tergambar.
+   */
+  function drawPortrait(portraitCanvas, agent, expression) {
+    if (!portraitCanvas || typeof portraitCanvas.getContext !== 'function' || !agent) return false;
+    const pctx = portraitCanvas.getContext('2d');
+    if (!pctx) return false;
+    const prevCtx = ctx;
+    ctx = pctx;
+    try {
+      const pw = portraitCanvas.width || 192;
+      const ph = portraitCanvas.height || 192;
+      const room = ROOMS.find((rm) => rm.id === roomOfAgent(agent));
+      // Latar ruangan terang: dinding, jendela matahari, lantai pastel
+      r(0, 0, pw, ph, room ? room.wall : '#fff8ea');
+      r(0, ph * 0.68, pw, ph * 0.32, room ? room.floor : '#f0dcba');
+      rr(pw * 0.58, ph * 0.07, pw * 0.34, ph * 0.34, 8, '#bfe6fb', '#ffffff');
+      ctx.beginPath(); ctx.arc(pw * 0.84, ph * 0.16, pw * 0.055, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd54f'; ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.beginPath(); ctx.ellipse(pw * 0.7, ph * 0.3, pw * 0.09, ph * 0.035, 0, 0, Math.PI * 2); ctx.fill();
+      r(pw * 0.58, ph * 0.235, pw * 0.34, 3, '#ffffff');
+      r(pw * 0.745, ph * 0.07, 3, ph * 0.34, '#ffffff');
+      if (room) r(0, 0, pw, 7, room.color);
+
+      const sk = skinOf(agent);
+      const look = lookOf(agent);
+      const c = sk.color || (look && look.cloth) || agent.color || '#94a3b8';
+      const shape = sk.shape || 'human';
+      const acc = sk.accessory || 'none';
+      const hsh = hashOf(agent.id);
+      const skin = (look && look.skin) || SKIN_TONES[hsh % SKIN_TONES.length];
+      const hair = (look && look.hair) || HAIR_COLORS[hsh % HAIR_COLORS.length];
+      const hairStyle = (look && look.hairStyle) || ['short', 'long', 'fringe', 'spiky'][hsh % 4];
+
+      ctx.save();
+      // Bust besar: koordinat sprite diskalakan, kaki terpotong di bawah bingkai
+      const scale = Math.min(pw, ph) / 46;
+      ctx.translate(pw / 2, ph * 0.99);
+      ctx.scale(scale, scale);
+      ellipse(0, -2, 17, 4, 'rgba(90,110,140,0.28)');
+
+      if (shape === 'robot' || shape === 'blob' || shape === 'cat' || shape === 'box') {
+        // Bentuk skin non-manusia tetap dikenali, dengan ekspresi yang sama
+        if (shape === 'robot') {
+          rr(-13, -30, 26, 22, 5, c, 'rgba(58,47,42,0.55)');
+          rr(-9, -25, 18, 11, 3, '#dbeafe', null);
+          r(-16, -27, 4, 15, shade(c, 0.8)); r(12, -27, 4, 15, shade(c, 0.8));
+          r(-1, -37, 2, 7, c);
+          ctx.beginPath(); ctx.arc(0, -38, 3, 0, Math.PI * 2); ctx.fillStyle = '#f5c451'; ctx.fill();
+        } else if (shape === 'blob') {
+          ctx.beginPath(); ctx.ellipse(0, -19, 16, 15, 0, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill();
+          ctx.beginPath(); ctx.ellipse(-5, -25, 6, 7, 0, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill();
+        } else if (shape === 'cat') {
+          rr(-12, -27, 24, 19, 6, c, 'rgba(58,47,42,0.55)');
+          ctx.beginPath(); ctx.moveTo(-12, -27); ctx.lineTo(-8, -38); ctx.lineTo(-3, -27); ctx.fillStyle = c; ctx.fill();
+          ctx.beginPath(); ctx.moveTo(3, -27); ctx.lineTo(8, -38); ctx.lineTo(12, -27); ctx.fillStyle = c; ctx.fill();
+          ctx.beginPath(); ctx.arc(0, -28, 9, 0, Math.PI * 2); ctx.fillStyle = skin; ctx.fill();
+        } else {
+          rr(-14, -31, 28, 23, 4, c, 'rgba(58,47,42,0.55)');
+          rr(-14, -31, 28, 7, 3, shade(c, 1.3), null);
+        }
+        ctx.save();
+        ctx.translate(0, shape === 'blob' ? 4 : 1);
+        drawExpression(expression, hair);
+        ctx.restore();
+      } else {
+        // Bahu/lengan + pakaian khas + leher + kepala berekspresi
+        rr(-14, -24, 6, 17, 2.4, shade(c, 0.82), null); rr(8, -24, 6, 17, 2.4, shade(c, 0.82), null);
+        r(-14, -9, 6, 5, skin); r(8, -9, 6, 5, skin);
+        drawOutfit((look && look.outfit) || 'jacket', c, (look && look.inner) || '#eef2ff', (look && look.accColor) || c);
+        if (agent.isHead) r(-7, -22, 3, 3, '#f5c451');
+        r(-3, -27.5, 6, 4, shade(skin, 0.92));
+        rr(-7, -38, 14, 14, 5, skin, 'rgba(58,47,42,0.35)');
+        if (look && look.beard) rr(-6, -28.6, 12, 5.4, 2.6, look.beard, null);
+        drawExpression(expression, hair);
+        drawHair(hairStyle, hair);
+        if (look && !(acc === 'glasses' && look.acc === 'glasses')) {
+          drawAcc(look.acc, look.accColor || c, c, skin, 1);
+        }
+      }
+      if (acc === 'hat') {
+        r(-10, -40, 20, 3, '#334155'); rr(-6, -47, 12, 8, 2, '#334155', null); r(-6, -41, 12, 2, c);
+      } else if (acc === 'glasses') {
+        rr(-8, -33, 7, 5, 2, 'rgba(17,24,39,0.18)', '#111827');
+        rr(1, -33, 7, 5, 2, 'rgba(17,24,39,0.18)', '#111827');
+        r(-1, -31, 2, 1, '#111827');
+      } else if (acc === 'antenna') {
+        r(-1, -46, 2, 8, c);
+        ctx.beginPath(); ctx.arc(0, -47, 3.5, 0, Math.PI * 2); ctx.fillStyle = '#f5c451'; ctx.fill();
+      }
+      ctx.restore();
+      return true;
+    } finally {
+      ctx = prevCtx;
+    }
+  }
+
   /* ============================ Gerak & rute ============================ */
 
   function onStateTransitions(next) {
@@ -775,8 +1075,20 @@
         if (steps.length) routes.set(agent.id, { steps, idx: 0, pauseUntil: 0, bubble: null });
       }
     }
+    // Kejadian laporan baru diteruskan ke pop-up UI (penyaringan ruangan di UI).
+    if (stateSeen && onReport) {
+      const events = detectReportEvents(prevTaskStatus, prevTaskReview, tasks, next.agents, next.departments);
+      if (events.length) {
+        try { onReport(events); } catch (err) { console.error('[report-popup]', err); }
+      }
+    }
     prevTaskStatus.clear();
-    for (const t of tasks) if (t && t.id) prevTaskStatus.set(t.id, t.status);
+    prevTaskReview.clear();
+    for (const t of tasks) {
+      if (!t || !t.id) continue;
+      prevTaskStatus.set(t.id, t.status);
+      prevTaskReview.set(t.id, reviewSignature(t));
+    }
     stateSeen = true;
     // Agen yang mulai bekerja/chat membatalkan rute lapor.
     for (const a of next.agents || []) {
@@ -949,11 +1261,17 @@
   }
   function setSkins(skins) { agentSkins = skins && typeof skins === 'object' ? skins : {}; }
 
+  function setReportHandler(fn) { onReport = typeof fn === 'function' ? fn : null; }
+
   const api = {
-    init, setState, setMode, setHD, setSkins,
+    init, setState, setMode, setHD, setSkins, setReportHandler, drawPortrait,
     fitToView: () => fitToView(),
-    // Diekspos untuk tes terisolasi logika rute (tanpa canvas).
+    // Diekspos untuk tes terisolasi logika rute & pop-up (tanpa canvas).
     _route: { idleGoal, headOf, pathPoints, reportRoute, detectCompletions, goalFor, routes },
+    _popup: {
+      POPUP_ROOMS, roomOfAgent, expressionFor, reviewSignature,
+      detectReportEvents, shouldShowReport, createReportQueue,
+    },
     _looks: LOOKS,
   };
   if (typeof window !== 'undefined') window.Office = api;

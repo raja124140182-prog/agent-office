@@ -662,3 +662,80 @@ input:focus, select:focus, textarea:focus { border-color: rgba(2, 132, 199, 0.6)
 .modal { background: rgba(100, 116, 139, 0.45); }
 .modal-box { background: linear-gradient(180deg, #ffffff, #fdf8ec); border-color: rgba(100, 116, 139, 0.25); box-shadow: 0 24px 60px rgba(90, 110, 140, 0.35); }
 .file-preview { background: rgba(248, 250, 252, 0.9); color: #334155; }
+
+/* ===== Pop-up laporan gaya dialog RPG (per ruangan pilihan pengguna) ===== */
+.report-popup-picker {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11px; color: #475569; white-space: nowrap;
+}
+.report-popup-picker select {
+  width: auto; margin: 0; padding: 6px 8px; font-size: 11px;
+  border-radius: 8px; cursor: pointer;
+}
+.report-popup {
+  position: absolute;
+  left: 50%; bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex; gap: 14px; align-items: stretch;
+  width: min(640px, calc(100% - 28px));
+  padding: 12px 14px;
+  background: linear-gradient(180deg, #fffdf4, #fff6df);
+  border: 3px solid #b45309;
+  outline: 2px solid rgba(255, 255, 255, 0.95);
+  outline-offset: -7px;
+  border-radius: 14px;
+  box-shadow: 0 18px 44px rgba(90, 70, 30, 0.35);
+  cursor: pointer;
+  animation: reportPopupIn 0.22s ease-out;
+}
+.report-popup[hidden] { display: none; }
+@keyframes reportPopupIn {
+  from { opacity: 0; transform: translate(-50%, 14px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.report-popup-portrait {
+  flex: 0 0 auto; align-self: center;
+  width: 112px; height: 112px;
+  border: 3px solid #b45309; border-radius: 10px;
+  overflow: hidden; background: #fff8ea;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.report-popup-portrait canvas { width: 100%; height: 100%; display: block; }
+.report-popup-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.report-popup-head { display: flex; align-items: center; gap: 8px; }
+.report-popup-name {
+  font-size: 15px; font-weight: 800; color: #7c2d12; letter-spacing: 0.2px;
+}
+.report-popup-kind {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.6px;
+  padding: 2px 8px; border-radius: 999px;
+  background: #fef3c7; color: #92400e; border: 1px solid rgba(217, 119, 6, 0.45);
+}
+.report-popup-kind.bad { background: #ffe4e6; color: #9f1239; border-color: rgba(225, 29, 99, 0.4); }
+.report-popup-kind.good { background: #dcfce7; color: #166534; border-color: rgba(22, 163, 74, 0.4); }
+.report-popup-queue {
+  font-size: 10px; font-weight: 700; color: #0369a1;
+  background: #e0f2fe; border: 1px solid rgba(2, 132, 199, 0.4);
+  padding: 2px 8px; border-radius: 999px;
+}
+.report-popup-close {
+  margin-left: auto; flex: 0 0 auto;
+  width: 26px; height: 26px; border-radius: 8px;
+  border: 1px solid rgba(180, 83, 9, 0.45);
+  background: rgba(255, 255, 255, 0.9); color: #92400e;
+  font-size: 13px; line-height: 1; cursor: pointer;
+}
+.report-popup-close:hover { background: #fff; }
+.report-popup-role { font-size: 11px; color: #78716c; margin-top: 1px; }
+.report-popup-text {
+  margin: 7px 0 4px; font-size: 14px; line-height: 1.5; color: #292524;
+  min-height: 42px; white-space: pre-wrap; word-break: break-word;
+}
+.report-popup-actions { margin-top: auto; display: flex; align-items: center; gap: 10px; }
+.report-popup-hint { font-size: 10px; color: #a8a29e; }
+@media (max-width: 700px) {
+  .report-popup { gap: 10px; padding: 10px; bottom: 10px; }
+  .report-popup-portrait { width: 84px; height: 84px; }
+  .report-popup-text { font-size: 13px; min-height: 38px; }
+}

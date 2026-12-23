@@ -20,6 +20,8 @@ const tests = [
   { name: 'quota-wait-retry', cmd: process.execPath, args: ['tests/quota-wait-test.js'] },
   { name: 'imagegen-provider', cmd: process.execPath, args: ['tests/imagegen-test.js'] },
   { name: 'office-ui-checklist', cmd: process.execPath, args: ['tests/office-ui-checklist-test.js'] },
+  { name: 'syntax-check-office', cmd: process.execPath, args: ['--check', 'public/office.js'] },
+  { name: 'report-popup', cmd: process.execPath, args: ['tests/report-popup-test.js'] },
 ];
 
 let failed = 0;

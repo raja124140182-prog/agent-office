@@ -56,6 +56,17 @@
       return stored === null ? window.innerWidth < 1500 : stored === '1';
     })(),
     pollTimer: null,
+    // Pop-up laporan RPG: ruangan pilihan pengguna (default mati).
+    reportPopupRoom: (() => {
+      const saved = localStorage.getItem('ao.reportPopupRoom') || 'off';
+      return ['off', 'all', 'leadership', 'engineering', 'research', 'design', 'ops', 'qa', 'lounge'].includes(saved)
+        ? saved : 'off';
+    })(),
+    reportQueue: null,      // dibuat dari Office._popup.createReportQueue()
+    reportShown: null,      // kejadian yang sedang tampil
+    reportTyping: false,
+    reportTypeTimer: null,
+    reportAutoTimer: null,
   };
 
   const DIV_FOLDERS = [
@@ -120,6 +131,116 @@
   function saveSkins() {
     localStorage.setItem('ao.agentSkins', JSON.stringify(ui.agentSkins));
     Office.setSkins(ui.agentSkins);
+  }
+
+  /* ============ Pop-up laporan gaya dialog RPG (per ruangan) ============ */
+  const REPORT_KIND_LABELS = {
+    done: ['SELESAI ✓', 'good'],
+    failed: ['GAGAL', 'bad'],
+    escalated: ['ESKALASI', 'bad'],
+    'qa-approved': ['QA SETUJU ✓', 'good'],
+    'qa-rejected': ['QA MENOLAK', 'bad'],
+  };
+
+  function reportQueue() {
+    if (!ui.reportQueue) ui.reportQueue = Office._popup.createReportQueue();
+    return ui.reportQueue;
+  }
+
+  function clearReportTimers() {
+    if (ui.reportTypeTimer) clearInterval(ui.reportTypeTimer);
+    if (ui.reportAutoTimer) clearTimeout(ui.reportAutoTimer);
+    ui.reportTypeTimer = null;
+    ui.reportAutoTimer = null;
+    ui.reportTyping = false;
+  }
+
+  function hideReportPopup() {
+    clearReportTimers();
+    ui.reportShown = null;
+    const box = $('#report-popup');
+    if (box) box.hidden = true;
+  }
+
+  function updateReportQueueBadge() {
+    const badge = $('#report-popup-queue');
+    if (!badge) return;
+    const n = reportQueue().waitingCount();
+    badge.hidden = n === 0;
+    badge.textContent = n ? `+${n} antre` : '';
+    const skip = $('#report-popup-skip');
+    if (skip && !ui.reportTyping) skip.textContent = n ? 'Berikutnya ▸' : 'Tutup ▸';
+  }
+
+  function showReportPopup(event) {
+    if (!event) { hideReportPopup(); return; }
+    clearReportTimers();
+    ui.reportShown = event;
+    const agent = agentById(event.agentId) || { id: event.agentId, name: event.agentName, role: event.role };
+    Office.drawPortrait($('#report-popup-portrait'), agent, event.expression);
+    $('#report-popup-name').textContent = event.agentName || agent.name || 'Agen';
+    const [label, tone] = REPORT_KIND_LABELS[event.kind] || ['LAPORAN', ''];
+    const kindEl = $('#report-popup-kind');
+    kindEl.textContent = label;
+    kindEl.className = `report-popup-kind ${tone}`.trim();
+    $('#report-popup-role').textContent = [event.role, event.destName ? `melapor ke ${event.destName}` : '']
+      .filter(Boolean).join(' • ');
+    $('#report-popup').hidden = false;
+
+    // Teks diketik bertahap; selesai mengetik -> hilang otomatis beberapa detik.
+    const textEl = $('#report-popup-text');
+    const full = String(event.text || '');
+    let shown = 0;
+    ui.reportTyping = true;
+    textEl.textContent = '';
+    $('#report-popup-skip').textContent = 'Lewati teks ▸▸';
+    updateReportQueueBadge();
+    ui.reportTypeTimer = setInterval(() => {
+      shown = Math.min(full.length, shown + 2);
+      textEl.textContent = full.slice(0, shown);
+      if (shown >= full.length) finishReportTyping();
+    }, 18);
+    if (!full) finishReportTyping();
+  }
+
+  function finishReportTyping() {
+    if (ui.reportTypeTimer) clearInterval(ui.reportTypeTimer);
+    ui.reportTypeTimer = null;
+    if (ui.reportShown) $('#report-popup-text').textContent = String(ui.reportShown.text || '');
+    ui.reportTyping = false;
+    updateReportQueueBadge();
+    if (ui.reportAutoTimer) clearTimeout(ui.reportAutoTimer);
+    ui.reportAutoTimer = setTimeout(() => advanceReportPopup(), 7000);
+  }
+
+  // Klik kotak / tombol: lewati ketikan dulu, lalu lanjut ke antrean berikutnya.
+  function advanceReportPopup() {
+    if (ui.reportTyping) { finishReportTyping(); return; }
+    showReportPopup(reportQueue().next());
+  }
+
+  function closeReportPopup() {
+    reportQueue().clear();
+    hideReportPopup();
+  }
+
+  // Kejadian laporan nyata dari office.js; disaring ruangan pilihan pengguna.
+  function onReportEvents(events) {
+    const matching = (events || []).filter((ev) => Office._popup.shouldShowReport(ev, ui.reportPopupRoom));
+    if (!matching.length) return;
+    const current = reportQueue().enqueue(matching);
+    if (current && current !== ui.reportShown) showReportPopup(current);
+    else updateReportQueueBadge();
+  }
+
+  function applyReportPopupRoom() {
+    const select = $('#report-popup-room');
+    if (select) select.value = ui.reportPopupRoom;
+    localStorage.setItem('ao.reportPopupRoom', ui.reportPopupRoom);
+    if (ui.reportPopupRoom === 'off') { closeReportPopup(); return; }
+    const current = reportQueue().retain(ui.reportPopupRoom);
+    if (current !== ui.reportShown) showReportPopup(current);
+    else updateReportQueueBadge();
   }
 
   function applyChatCollapsed() {
@@ -1019,6 +1140,22 @@
   function bind() {
     // Tabs & layout toggles
     $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+
+    // Pop-up laporan RPG: pemilih ruangan, klik untuk lanjut, tutup semua.
+    $('#report-popup-room').addEventListener('change', (e) => {
+      ui.reportPopupRoom = e.target.value;
+      applyReportPopupRoom();
+    });
+    $('#report-popup').addEventListener('click', () => advanceReportPopup());
+    $('#report-popup-skip').addEventListener('click', (e) => {
+      e.stopPropagation();
+      advanceReportPopup();
+    });
+    $('#report-popup-close').addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeReportPopup();
+    });
+    applyReportPopupRoom();
     $('#btn-chat-toggle').addEventListener('click', () => toggleChat());
     $('#btn-chat-close').addEventListener('click', () => toggleChat(true));
 
@@ -1662,6 +1799,7 @@
 
   applyChatCollapsed();
   Office.setSkins(ui.agentSkins);
+  Office.setReportHandler(onReportEvents);
   bind();
 
   API.get('/api/state').then((s) => {

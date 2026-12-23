@@ -36,6 +36,17 @@ for (const required of [
   assert.ok(htmlIds.has(required), `ID fitur gambar/jam hilang: #${required}`);
 }
 
+// Pop-up laporan RPG per ruangan wajib terdaftar.
+for (const required of [
+  'report-popup-room', 'report-popup', 'report-popup-portrait',
+  'report-popup-name', 'report-popup-kind', 'report-popup-queue',
+  'report-popup-role', 'report-popup-text', 'report-popup-skip', 'report-popup-close',
+]) {
+  assert.ok(htmlIds.has(required), `ID pop-up laporan hilang: #${required}`);
+}
+assert.match(app, /ao\.reportPopupRoom/, 'pilihan ruangan pop-up harus tersimpan di localStorage');
+assert.match(html, /id="report-popup-room"[\s\S]{0,200}value="off" selected/, 'pop-up laporan default mati');
+
 // Jam harus diperbarui berkala (setiap detik) dan memakai zona Asia/Jakarta.
 assert.match(app, /timeZone:\s*'Asia\/Jakarta'/, 'format jam harus memakai Asia/Jakarta');
 assert.match(app, /setInterval\([\s\S]{0,120}renderClock[\s\S]{0,40},\s*1000\)/, 'jam harus diperbarui tiap detik');
