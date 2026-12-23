@@ -6,6 +6,7 @@ const tests = [
   { name: 'syntax-check-store', cmd: process.execPath, args: ['--check', 'lib/store.js'], },
   { name: 'syntax-check-tools', cmd: process.execPath, args: ['--check', 'lib/tools.js'], },
   { name: 'syntax-check-ollama', cmd: process.execPath, args: ['--check', 'lib/ollama.js'], },
+  { name: 'syntax-check-imagegen', cmd: process.execPath, args: ['--check', 'lib/imagegen.js'], },
   { name: 'syntax-check-server', cmd: process.execPath, args: ['--check', 'server.js'], },
   { name: 'syntax-check-app', cmd: process.execPath, args: ['--check', 'public/app.js'], },
   { name: 'ui-dom-contract', cmd: process.execPath, args: ['tests/ui-dom-contract-test.js'] },
@@ -17,6 +18,7 @@ const tests = [
   { name: 'recovery-archive', cmd: process.execPath, args: ['tests/recovery-archive-test.js'] },
   { name: 'server-files-delete', cmd: process.execPath, args: ['tests/server-files-delete-test.js'] },
   { name: 'quota-wait-retry', cmd: process.execPath, args: ['tests/quota-wait-test.js'] },
+  { name: 'imagegen-provider', cmd: process.execPath, args: ['tests/imagegen-test.js'] },
 ];
 
 let failed = 0;

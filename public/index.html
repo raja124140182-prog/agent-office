@@ -22,6 +22,8 @@
       <span class="pill" id="pill-ollama"><i class="dot"></i> Ollama</span>
       <span class="pill" id="pill-model"><i class="dot"></i> model</span>
       <span class="pill" id="pill-agents"><i class="dot"></i> agen</span>
+      <span class="pill" id="pill-image" title="Provider generate gambar (server luar)"><i class="dot"></i> gambar</span>
+      <span class="pill clock" id="pill-clock" title="Waktu Indonesia Barat (Asia/Jakarta)">—</span>
       <button class="btn ghost" id="btn-refresh" title="Muat ulang status">↻</button>
     </div>
   </header>
@@ -304,6 +306,29 @@
           <label class="toggle"><input type="checkbox" id="set-network" /><span>Akses internet (web_search, http_get)</span></label>
           <p class="warn">⚠ Agen bisa mencari &amp; mengambil data dari situs publik. Alamat lokal/privat (127.0.0.1, 192.168.*) tetap diblokir.</p>
           <button class="btn primary" id="save-perms">Simpan izin</button>
+
+          <h3>Generate Gambar (server luar, hemat perangkat)</h3>
+          <label>Provider gambar
+            <select id="set-image-provider">
+              <option value="auto">Otomatis (Cloudflare Workers AI → cadangan Pollinations)</option>
+              <option value="cloudflare">Cloudflare Workers AI (utama)</option>
+              <option value="pollinations">Pollinations tanpa API key (utama)</option>
+            </select>
+          </label>
+          <label class="toggle"><input type="checkbox" id="set-image-local" /><span>Izinkan jalur lokal SD/CPU (default MATI — membebani perangkat)</span></label>
+          <p class="hint">Default: gambar dibuat di server provider luar gratis, bukan di perangkat Anda. Jalur lokal (Stable Diffusion/CPU) hanya dipakai bila opsi di atas dicentang; file/model lokal tidak dihapus.</p>
+          <label>Timeout per provider (ms)
+            <input type="number" id="set-image-timeout" min="5000" max="180000" step="1000" value="60000" />
+          </label>
+          <label>Cloudflare Account ID <span class="muted small">(opsional — otomatis dari 9router bila kosong)</span>
+            <input id="set-cf-account" placeholder="kosongkan untuk pakai akun 9router" autocomplete="off" />
+          </label>
+          <label>Cloudflare API Token <span class="muted small">(opsional)</span>
+            <input id="set-cf-token" type="password" placeholder="Kosongkan jika tidak diubah" autocomplete="off" />
+            <div id="cf-token-status" class="hint" style="margin:6px 0 0"></div>
+          </label>
+          <div id="image-provider-status" class="hint" style="margin:6px 0 0"></div>
+          <button class="btn ghost" id="save-image">Simpan pengaturan gambar</button>
 
           <h3>Data</h3>
           <button class="btn ghost danger-text" id="reset-all">Reset seluruh kantor</button>

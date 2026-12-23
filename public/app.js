@@ -146,6 +146,8 @@
     online.innerHTML = `<i class="dot"></i> ${prov} ${window.__ollamaOk === undefined ? '…' : (window.__ollamaOk ? 'online' : 'offline')}`;
     $('#pill-model').innerHTML = `<i class="dot"></i> ${esc(ui.state.settings.model || '-')}`;
     $('#pill-agents').innerHTML = `<i class="dot"></i> ${ui.state.agents.length} agen`;
+    renderImageStatus();
+    renderClock();
 
     const wh = $('#btn-workhours');
     if (wh) {
@@ -153,6 +155,54 @@
       wh.textContent = on ? '🕘 Jam Kerja: ON' : '🕘 Jam Kerja';
       wh.classList.toggle('on', on);
     }
+  }
+
+  /* --------------------------- Tanggal & jam (WIB) -------------------------- */
+  const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const BULAN_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const pad2 = (n) => String(n).padStart(2, '0');
+
+  /** Format Indonesia, zona waktu Asia/Jakarta, mis. "Senin, 23 Des 2026 • 14:05:09 WIB". */
+  function formatJakarta(now = new Date()) {
+    let parts;
+    try {
+      parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric', month: 'numeric', day: 'numeric',
+        hour: 'numeric', minute: 'numeric', second: 'numeric',
+        weekday: 'short', hour12: false,
+      }).formatToParts(now).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
+    } catch {
+      return now.toLocaleString('id-ID');
+    }
+    // Hari dihitung dari tanggal WIB (bukan zona waktu perangkat pengguna).
+    const dayIdx = new Date(`${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}T12:00:00+07:00`).getUTCDay();
+    const hari = HARI_ID[dayIdx] || parts.weekday;
+    const jam = parts.hour === '24' ? '00' : parts.hour;
+    return `${hari}, ${parts.day} ${BULAN_ID[Number(parts.month) - 1] || parts.month} ${parts.year} • ${jam}:${parts.minute}:${parts.second} WIB`;
+  }
+
+  function renderClock() {
+    const el = $('#pill-clock');
+    if (!el) return;
+    const text = formatJakarta(new Date());
+    el.textContent = text;
+    el.title = `Waktu Indonesia Barat (Asia/Jakarta) — ${text}`;
+  }
+
+  function renderImageStatus() {
+    const el = $('#pill-image');
+    if (!el) return;
+    const info = window.__imageInfo || null;
+    const s = ui.state?.settings || {};
+    const localOn = s.imageLocalEnabled === true;
+    const prov = String(s.imageProvider || info?.provider || 'auto');
+    el.classList.toggle('on', !localOn);
+    el.classList.toggle('off', localOn);
+    el.innerHTML = `<i class="dot"></i> ${esc(localOn ? 'gambar: lokal' : `gambar: ${prov}`)}`;
+    el.title = localOn
+      ? 'Jalur lokal SD/CPU AKTIF (membebani perangkat). Matikan di Settings → Generate Gambar.'
+      : `Provider luar: ${(info?.order || ['cloudflare', 'pollinations']).join(' → ')}. Cloudflare ${info?.cloudflareConfigured === false ? 'belum siap' : 'siap'}; Pollinations tanpa API key.`;
   }
 
   function renderLegend() {
@@ -672,12 +722,31 @@
     check('#set-autoarchive', s.autoArchive !== false);
     set('#set-archive-final-days', s.autoArchiveFinalDays ?? 7);
     set('#set-archive-age-days', s.autoArchiveMaxAgeDays ?? 30);
+    // Generate gambar: provider luar (default) + status tanpa secret.
+    set('#set-image-provider', s.imageProvider || 'auto');
+    check('#set-image-local', s.imageLocalEnabled === true);
+    set('#set-image-timeout', s.imageTimeoutMs ?? 60000);
+    set('#set-cf-account', s.cloudflareAccountId || '');
+    const cfInput = $('#set-cf-token');
+    if (cfInput && document.activeElement !== cfInput) cfInput.value = '';
+    const cfStatus = $('#cf-token-status');
+    if (cfStatus) cfStatus.textContent = s.cloudflareApiTokenSet
+      ? 'Status: token Cloudflare tersimpan (disembunyikan). Isi field hanya jika ingin mengganti.'
+      : 'Status: token Cloudflare belum diisi di Settings (dipakai akun 9router bila tersedia).';
+    const imgStatus = $('#image-provider-status');
+    if (imgStatus) {
+      const info = window.__imageInfo;
+      const order = (info?.order || ['cloudflare', 'pollinations']).join(' → ');
+      const cfReady = info ? (info.cloudflareConfigured ? `siap${info.cloudflareSource ? ` (sumber: ${info.cloudflareSource})` : ''}` : 'belum siap') : 'memuat…';
+      imgStatus.textContent = `Aktif: ${s.imageLocalEnabled === true ? 'LOKAL (SD/CPU) — membebani perangkat' : 'provider luar'} • Urutan: ${order} • Cloudflare: ${cfReady} • Pollinations: tanpa API key.`;
+    }
   }
 
   /* ============================ Status & Events =========================== */
   async function loadStatus() {
     const info = await API.get('/api/status');
     window.__ollamaOk = !!(info.ollama && info.ollama.ok);
+    window.__imageInfo = info.image || null;
     const models = info.ollama?.models || [];
     window.__ollamaModels = models;
 
@@ -697,6 +766,8 @@
     const sel = $('#set-model');
     const current = sel?.value || ui.state?.settings.model;
     if (sel && !sel.value && current) sel.value = current;
+    // Status gambar baru diketahui setelah /api/status, jadi segarkan tampilan.
+    safe('settings', syncSettings);
     renderStatus();
   }
 
@@ -1100,6 +1171,10 @@
       if ($('#tab-progress')?.classList.contains('active')) renderProgress();
     }, 1000);
 
+    // Jam berjalan di header: diperbarui tiap detik (format Indonesia, Asia/Jakarta).
+    renderClock();
+    setInterval(() => safe('clock', renderClock), 1000);
+
     // Task form & actions
     $('#task-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -1487,6 +1562,24 @@
         autoArchiveMaxAgeDays: Number($('#set-archive-age-days')?.value) || 30,
       });
       alert('Izin & otomasi disimpan.');
+    });
+
+    $('#save-image').addEventListener('click', async () => {
+      const payload = {
+        imageProvider: $('#set-image-provider').value,
+        imageLocalEnabled: $('#set-image-local').checked,
+        imageTimeoutMs: Number($('#set-image-timeout')?.value) || 60000,
+        cloudflareAccountId: ($('#set-cf-account')?.value || '').trim(),
+      };
+      const cfToken = ($('#set-cf-token')?.value || '').trim();
+      if (cfToken) payload.cloudflareApiToken = cfToken;
+      await API.post('/api/settings', payload);
+      if ($('#set-cf-token')) $('#set-cf-token').value = '';
+      await loadStatus();
+      const s = ui.state?.settings || {};
+      alert(s.imageLocalEnabled === true
+        ? 'Pengaturan gambar disimpan. PERHATIAN: jalur lokal SD/CPU AKTIF dan akan membebani perangkat.'
+        : 'Pengaturan gambar disimpan. Gambar dibuat di provider luar gratis (Cloudflare Workers AI → Pollinations), bukan di perangkat Anda.');
     });
 
     $('#reset-all').addEventListener('click', async () => {

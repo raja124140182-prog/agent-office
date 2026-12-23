@@ -8,6 +8,7 @@ const store = require('./lib/store');
 const engine = require('./lib/engine');
 const ollama = require('./lib/ollama');
 const tools = require('./lib/tools');
+const { ImageGen } = require('./lib/imagegen');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -81,6 +82,8 @@ class AgentOfficeServer {
     out.llmApiKeySet = !!String(out.llmApiKey || '').trim();
     out.llmApiKey = '';
     out.apiToken = '';
+    out.cloudflareApiTokenSet = !!String(out.cloudflareApiToken || '').trim();
+    out.cloudflareApiToken = '';
     return out;
   }
 
@@ -145,6 +148,8 @@ class AgentOfficeServer {
 
     if (p === '/api/status' && method === 'GET') {
       const llmStatus = await ollama.status();
+      let image = null;
+      try { image = new ImageGen(store).describe(); } catch { image = null; }
       return this.send(res, 200, {
         ok: true,
         uptime: process.uptime(),
@@ -154,6 +159,7 @@ class AgentOfficeServer {
         agents: store.get().agents.length,
         tasks: store.get().tasks.length,
         llmApiKeySet: !!String(store.get().settings.llmApiKey || '').trim(),
+        image,
       });
     }
 
@@ -390,6 +396,8 @@ class AgentOfficeServer {
           'numThread', 'numGpu', 'numCtx', 'autoRun', 'allowRead', 'allowWrite',
           'allowShell', 'allowNetwork', 'workHours', 'maxToolRounds', 'tickMs',
           'autoArchive', 'autoArchiveFinalDays', 'autoArchiveMaxAgeDays',
+          'imageProvider', 'imageLocalEnabled', 'imageTimeoutMs',
+          'cloudflareApiToken', 'cloudflareAccountId',
         ];
         for (const key of allowed) {
           if (!(key in body)) continue;
@@ -401,6 +409,9 @@ class AgentOfficeServer {
           } else if (key === 'llmApiKey') {
             const v = String(body[key] ?? '');
             if (v.trim() && v !== '***' && v !== '[REDACTED]') s.settings.llmApiKey = v;
+          } else if (key === 'cloudflareApiToken') {
+            const v = String(body[key] ?? '').trim();
+            if (v && v !== '***' && v !== '[REDACTED]') s.settings.cloudflareApiToken = v;
           } else {
             s.settings[key] = body[key];
           }
@@ -415,6 +426,14 @@ class AgentOfficeServer {
         s.settings.llmRetryBaseMs = Math.max(250, Math.min(60000, Number(s.settings.llmRetryBaseMs) || 2000));
         s.settings.llmRetryMaxMs = Math.max(1000, Math.min(120000, Number(s.settings.llmRetryMaxMs) || 30000));
         s.settings.llmMinIntervalMs = Math.max(0, Math.min(10000, Number(s.settings.llmMinIntervalMs) || 0));
+        // Generate gambar: provider luar default, jalur lokal hanya jika diaktifkan sadar.
+        {
+          const pref = String(s.settings.imageProvider || 'auto').trim().toLowerCase();
+          s.settings.imageProvider = ['auto', 'cloudflare', 'pollinations'].includes(pref) ? pref : 'auto';
+          s.settings.imageLocalEnabled = s.settings.imageLocalEnabled === true;
+          s.settings.imageTimeoutMs = Math.max(5000, Math.min(180000, Number(s.settings.imageTimeoutMs) || 60000));
+          if (typeof s.settings.cloudflareAccountId !== 'string') s.settings.cloudflareAccountId = '';
+        }
       });
       this.sendState();
       return this.send(res, 200, { ok: true, settings: this.sanitizeSettings(store.get().settings) });

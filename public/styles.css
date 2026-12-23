@@ -115,6 +115,19 @@ body {
 .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; display: inline-block; }
 .pill.on .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: dotPulse 2s ease-in-out infinite; }
 .pill.off .dot { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+.pill.clock {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  min-width: 232px;
+  justify-content: center;
+  color: #e2e8f5;
+  border-color: rgba(245, 196, 81, 0.35);
+  background: rgba(24, 34, 58, 0.85);
+}
+@media (max-width: 1500px) {
+  .pill.clock { min-width: 0; font-size: 10px; padding: 5px 9px; }
+}
 @keyframes dotPulse { 0%, 100% { box-shadow: 0 0 6px var(--ok); } 50% { box-shadow: 0 0 14px var(--ok), 0 0 0 3px rgba(74,222,128,.15); } }
 
 /* ==================== Layout ==================== */

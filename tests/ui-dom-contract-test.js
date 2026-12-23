@@ -27,4 +27,17 @@ for (const required of ['file-open', 'file-delete', 'file-modal-open', 'file-mod
   assert.ok(htmlIds.has(required), `ID wajib hilang: #${required}`);
 }
 
+// Tanggal/jam & pengaturan provider gambar (fitur baru) wajib terdaftar.
+for (const required of [
+  'pill-clock', 'pill-image',
+  'set-image-provider', 'set-image-local', 'set-image-timeout',
+  'set-cf-account', 'set-cf-token', 'cf-token-status', 'image-provider-status', 'save-image',
+]) {
+  assert.ok(htmlIds.has(required), `ID fitur gambar/jam hilang: #${required}`);
+}
+
+// Jam harus diperbarui berkala (setiap detik) dan memakai zona Asia/Jakarta.
+assert.match(app, /timeZone:\s*'Asia\/Jakarta'/, 'format jam harus memakai Asia/Jakarta');
+assert.match(app, /setInterval\([\s\S]{0,120}renderClock[\s\S]{0,40},\s*1000\)/, 'jam harus diperbarui tiap detik');
+
 console.log(`OK  - kontrak DOM: ${refIds.size} referensi ID di app.js tersedia di index.html`);

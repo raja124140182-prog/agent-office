@@ -91,6 +91,13 @@ async function main() {
     assert.equal(status.body.ok, true, '/api/status ok');
     assert.equal(status.body.agents, 27, 'jumlah agen 27');
     assert.equal(status.body.llmApiKeySet !== undefined, true, 'status memuat llmApiKeySet (bukan key)');
+    // Status generate gambar: default provider luar, lokal mati, tanpa secret.
+    assert.ok(status.body.image, '/api/status memuat info image');
+    assert.equal(status.body.image.provider, 'auto', 'provider gambar default auto');
+    assert.equal(status.body.image.localEnabled, false, 'jalur lokal default mati');
+    assert.equal(status.body.image.localPrimary, false, 'lokal bukan jalur utama');
+    assert.deepEqual(status.body.image.order, ['cloudflare', 'pollinations'], 'urutan provider luar');
+    assert.equal(/apiKey|token|secret/i.test(JSON.stringify(status.body.image).replace(/cloudflareApiTokenSet|pollinationsKeyless|cloudflareConfigured/g, '')), false, 'status gambar tidak memuat secret');
 
     const state = await request('GET', '/api/state');
     assert.equal(state.status, 200, 'GET /api/state harus 200');
@@ -128,6 +135,29 @@ async function main() {
     const stateAfter = await request('GET', '/api/state');
     assert.equal(stateAfter.body.settings.autoArchiveFinalDays, 5, 'autoArchiveFinalDays tersimpan');
     assert.equal(stateAfter.body.settings.autoArchiveMaxAgeDays, 20, 'autoArchiveMaxAgeDays tersimpan');
+
+    // Settings generate gambar: provider bisa dipilih, jalur lokal bisa dimatikan/dinyalakan,
+    // dan token Cloudflare tidak pernah dikembalikan ke klien.
+    const setImage = await request('POST', '/api/settings', {
+      imageProvider: 'pollinations', imageLocalEnabled: false, imageTimeoutMs: 30000,
+      cloudflareApiToken: 'rahasia-uji-123', cloudflareAccountId: 'akun-uji',
+    });
+    assert.equal(setImage.status, 200, 'settings gambar diterima');
+    assert.equal(setImage.body.settings.cloudflareApiToken, '', 'token Cloudflare disanitasi jadi kosong');
+    assert.equal(setImage.body.settings.cloudflareApiTokenSet, true, 'flag token Cloudflare tersimpan');
+    assert.equal(/rahasia-uji-123/.test(JSON.stringify(setImage.body)), false, 'token Cloudflare tidak bocor di respons');
+    const stateImg = await request('GET', '/api/state');
+    assert.equal(stateImg.body.settings.imageProvider, 'pollinations', 'imageProvider tersimpan');
+    assert.equal(stateImg.body.settings.imageLocalEnabled, false, 'imageLocalEnabled tersimpan');
+    assert.equal(stateImg.body.settings.imageTimeoutMs, 30000, 'imageTimeoutMs tersimpan');
+    assert.equal(stateImg.body.settings.cloudflareApiToken, '', 'token tidak diekspos di /api/state');
+    assert.equal(/rahasia-uji-123/.test(JSON.stringify(stateImg.body)), false, 'token tidak bocor di /api/state');
+    const statusImg = await request('GET', '/api/status');
+    assert.deepEqual(statusImg.body.image.order, ['pollinations', 'cloudflare'], 'urutan mengikuti preferensi provider');
+    // Nilai provider tidak dikenal dinormalisasi ke auto.
+    await request('POST', '/api/settings', { imageProvider: 'ngawur' });
+    const stateImg2 = await request('GET', '/api/state');
+    assert.equal(stateImg2.body.settings.imageProvider, 'auto', 'provider tidak dikenal -> auto');
 
     // Model per tugas tersimpan tanpa mengubah model bawaan agen
     const agentsBefore = (await request('GET', '/api/state')).body.agents.map((a) => `${a.id}:${a.model}`).join('|');
