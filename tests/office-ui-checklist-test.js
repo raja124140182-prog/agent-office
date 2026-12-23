@@ -257,7 +257,10 @@ async function main() {
     assert.equal(walkingLeft.flip, true, 'bergerak ke kiri di-flip horizontal');
     const idle = W.spriteChoice('rin', { moving: false, time: 99999, facing: 1 });
     assert.equal(idle.kind, 'idle', 'diam/working memakai sprite idle');
-    assert.equal(idle.frame, -1);
+    assert.ok(idle.frame >= 0 && idle.frame < 4, 'diam memakai frame idle duduk mengetik');
+    assert.equal(idle.sheet, 0); assert.equal(idle.row, 7);
+    const idleFrames = [0,1,2,3,4].map((i) => W.idleFrameAt(i * W.IDLE_FRAME_MS, 0));
+    assert.deepEqual(idleFrames, [0,1,2,3,0], 'frame idle berputar tiap interval');
     assert.equal(W.spriteChoice('tidak-ada', { moving: true, time: 0 }), null);
     // Segmentasi sheet: celah transparan memisahkan karakter, sheet dengan
     // 8 frame per baris diambil tersebar menjadi 4, dasar kotak = kaki.

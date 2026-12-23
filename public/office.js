@@ -14,6 +14,7 @@
   'use strict';
   const W = 1600, H = 900, WALK_SPEED = 170, REPORT_PAUSE_MS = 2600;
   const WALK_FRAME_MS = 140, WALK_FRAMES = 4, SPRITE_HEIGHT = 80;
+  const IDLE_FRAME_MS = 520, IDLE_FRAMES = 4;
 
   const AGENT_ORDER = [
     'nova', 'echo', 'kai', 'sage', 'pixel', 'bolt', 'aegis',
@@ -26,6 +27,7 @@
     sprites: '/assets/sprites.webp',
     portraits: ['/assets/portraits-1.webp', '/assets/portraits-2.webp', '/assets/portraits-3.webp'],
     walk: ['/assets/walk-1.webp', '/assets/walk-2.webp', '/assets/walk-3.webp'],
+    idle: ['/assets/idle-1.webp', '/assets/idle-2.webp', '/assets/idle-3.webp'],
   };
   function assetFor(agentId) {
     const index = AGENT_ORDER.indexOf(agentId);
@@ -35,6 +37,7 @@
       sprite: { col: index % 9, row: Math.floor(index / 9), cols: 9, rows: 3 },
       portrait: { sheet: Math.floor(index / 9), col: (index % 9) % 3, row: Math.floor((index % 9) / 3), cols: 3, rows: 3 },
       walk: { sheet: Math.floor(index / 9), row: index % 9, frames: WALK_FRAMES, rows: 9 },
+      idle: { sheet: Math.floor(index / 9), row: index % 9, frames: IDLE_FRAMES, rows: 9 },
     };
   }
   // Frame jalan berganti tiap WALK_FRAME_MS selama bergerak; offset per
@@ -42,6 +45,10 @@
   function walkFrameAt(time, index, moving) {
     if (!moving) return -1;
     return Math.floor(((Number(time) || 0) + (Number(index) || 0) * 70) / WALK_FRAME_MS) % WALK_FRAMES;
+  }
+  // Frame idle duduk mengetik/minum kopi berganti pelan, offset per agen.
+  function idleFrameAt(time, index) {
+    return Math.floor(((Number(time) || 0) + (Number(index) || 0) * 260) / IDLE_FRAME_MS) % IDLE_FRAMES;
   }
   // Pilihan gambar agen (murni, bisa dites): bergerak memakai frame jalan
   // sheet-nya, diam/working memakai sprite idle; flip bila menghadap kiri
@@ -54,7 +61,7 @@
     if (frame >= 0) {
       return { kind: 'walk', index: asset.index, sheet: asset.walk.sheet, row: asset.walk.row, frame, flip: o.facing < 0 };
     }
-    return { kind: 'idle', index: asset.index, col: asset.sprite.col, row: asset.sprite.row, frame: -1, flip: o.facing < 0 };
+    return { kind: 'idle', index: asset.index, sheet: asset.idle.sheet, row: asset.idle.row, frame: idleFrameAt(o.time, asset.index), col: asset.sprite.col, flip: o.facing < 0 };
   }
   // Meja di dunia 1600x900 sesuai area karpet latar baru: pimpinan emas
   // atas-tengah, research biru kiri-tengah, ops merah kiri, qa ungu
@@ -65,7 +72,7 @@
     sage: { x: 596, y: 326 }, pixel: { x: 708, y: 346 }, bolt: { x: 892, y: 346 }, aegis: { x: 1004, y: 322 },
     rin: { x: 1172, y: 498 }, dev: { x: 1332, y: 476 }, rex: { x: 1218, y: 588 }, neo: { x: 1384, y: 562 },
     atlas: { x: 282, y: 384 }, ivy: { x: 452, y: 362 }, leo: { x: 384, y: 474 }, quinn: { x: 514, y: 442 },
-    muse: { x: 1076, y: 704 }, ari: { x: 1246, y: 680 }, noa: { x: 1136, y: 806 }, skye: { x: 1312, y: 792 },
+    muse: { x: 1076, y: 726 }, ari: { x: 1246, y: 702 }, noa: { x: 1136, y: 828 }, skye: { x: 1312, y: 838 },
     mira: { x: 128, y: 504 }, zen: { x: 268, y: 482 }, pio: { x: 172, y: 580 }, orion: { x: 312, y: 556 },
     lumen: { x: 306, y: 684 }, vera: { x: 462, y: 660 }, jin: { x: 356, y: 792 }, tess: { x: 528, y: 766 },
   };
@@ -233,6 +240,7 @@
   const assets = {
     background: null, sprites: null, spriteCells: null,
     portraits: [null, null, null], walk: [null, null, null], walkCells: [null, null, null],
+    idle: [null, null, null], idleCells: [null, null, null],
     loading: false,
   };
   let lastPortrait = null;
@@ -330,6 +338,11 @@
       assets.walk[i] = processed.canvas;
       assets.walkCells[i] = segmentCells(processed, 9, WALK_FRAMES);
     }));
+    ASSET_FILES.idle.forEach((src, i) => load(src, (img) => {
+      const processed = keyOutWhite(img);
+      assets.idle[i] = processed.canvas;
+      assets.idleCells[i] = segmentCells(processed, 9, IDLE_FRAMES);
+    }));
     ASSET_FILES.portraits.forEach((src, i) => load(src, (img) => {
       assets.portraits[i] = img;
       if (lastPortrait) drawPortrait(lastPortrait.canvas, lastPortrait.agent, lastPortrait.expression);
@@ -400,6 +413,16 @@
       ctx.save(); ctx.translate(p.x, feetY);
       if (choice.flip) ctx.scale(-1, 1);
       ctx.drawImage(assets.walk[choice.sheet], cell.x, cell.y, cell.w, cell.h, -width / 2, -height, width, height);
+      ctx.restore();
+      drawn = true;
+    } else if (asset && choice && choice.kind === 'idle' && assets.idle[choice.sheet]
+      && assets.idleCells[choice.sheet] && assets.idleCells[choice.sheet][choice.row]
+      && assets.idleCells[choice.sheet][choice.row][choice.frame]) {
+      const cell = assets.idleCells[choice.sheet][choice.row][choice.frame];
+      const width = height * (cell.w / cell.h);
+      ctx.save(); ctx.translate(p.x, feetY);
+      if (choice.flip) ctx.scale(-1, 1);
+      ctx.drawImage(assets.idle[choice.sheet], cell.x, cell.y, cell.w, cell.h, -width / 2, -height, width, height);
       ctx.restore();
       drawn = true;
     } else if (assets.sprites && asset) {
@@ -636,7 +659,7 @@
     _route: { idleGoal, headOf, pathPoints, reportRoute, detectCompletions, goalFor, routes, deskOf },
     _popup: { POPUP_ROOMS, roomOfAgent, expressionFor, reviewSignature, detectReportEvents, shouldShowReport, createReportQueue, EMOTION_BADGES },
     _assets: { AGENT_ORDER, ASSET_FILES, DESKS, assetFor, deskOf },
-    _walk: { WALK_FRAME_MS, WALK_FRAMES, SPRITE_HEIGHT, walkFrameAt, spriteChoice, segmentCells },
+    _walk: { WALK_FRAME_MS, WALK_FRAMES, IDLE_FRAME_MS, IDLE_FRAMES, SPRITE_HEIGHT, walkFrameAt, idleFrameAt, spriteChoice, segmentCells },
   };
   if (typeof window !== 'undefined') window.Office = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
