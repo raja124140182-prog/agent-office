@@ -25,6 +25,7 @@
   const ASSET_FILES = {
     background: '/assets/office-empty.webp',
     props: '/assets/props.webp',
+    portraitOverrides: { aegis: '/assets/portrait-aegis.webp', kai: '/assets/portrait-kai.webp' },
     sprites: '/assets/sprites.webp',
     portraits: ['/assets/portraits-1.webp', '/assets/portraits-2.webp', '/assets/portraits-3.webp'],
     walk: ['/assets/walk-1.webp', '/assets/walk-2.webp', '/assets/walk-3.webp'],
@@ -265,7 +266,7 @@
   const assets = {
     background: null, sprites: null, spriteCells: null,
     portraits: [null, null, null], walk: [null, null, null], walkCells: [null, null, null],
-    idle: [null, null, null], idleCells: [null, null, null], props: null, propCells: null,
+    idle: [null, null, null], idleCells: [null, null, null], props: null, propCells: null, portraitOverrides: {},
     loading: false,
   };
   let lastPortrait = null;
@@ -372,6 +373,10 @@
       const processed = keyOutWhite(img);
       assets.idle[i] = processed.canvas;
       assets.idleCells[i] = segmentCells(processed, 9, IDLE_FRAMES);
+    }));
+    Object.entries(ASSET_FILES.portraitOverrides).forEach(([id, src]) => load(src, (img) => {
+      assets.portraitOverrides[id] = img;
+      if (lastPortrait) drawPortrait(lastPortrait.canvas, lastPortrait.agent, lastPortrait.expression);
     }));
     ASSET_FILES.portraits.forEach((src, i) => load(src, (img) => {
       assets.portraits[i] = img;
@@ -505,11 +510,16 @@
     loadAssets();
     const pw = portraitCanvas.width || 288, ph = portraitCanvas.height || 360;
     const asset = assetFor(agent.id);
+    const override = assets.portraitOverrides[agent.id] || null;
     const sheet = asset ? assets.portraits[asset.portrait.sheet] : null;
     const grad = g.createLinearGradient(0, 0, 0, ph);
     grad.addColorStop(0, '#fdf6e3'); grad.addColorStop(1, '#e8dcc0');
     g.fillStyle = grad; g.fillRect(0, 0, pw, ph);
-    if (sheet && asset) {
+    if (override) {
+      const sw = override.naturalWidth || override.width, sh = override.naturalHeight || override.height;
+      const scale = Math.max(pw / sw, ph / sh), dw = sw * scale, dh = sh * scale;
+      g.drawImage(override, (pw - dw) / 2, Math.min(0, (ph - dh) * 0.15), dw, dh);
+    } else if (sheet && asset) {
       const sw = (sheet.naturalWidth || sheet.width) / 3, sh = (sheet.naturalHeight || sheet.height) / 3;
       const scale = Math.max(pw / sw, ph / sh), dw = sw * scale, dh = sh * scale;
       g.drawImage(sheet, asset.portrait.col * sw, asset.portrait.row * sh, sw, sh,
