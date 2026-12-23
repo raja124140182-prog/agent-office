@@ -107,7 +107,7 @@ async function main() {
     assert.equal(project.plan.divisions.length, 2);
 
     // confirm
-    const confirmed = await engine.confirmProject(project.id, { confirm: true });
+    const confirmed = await engine.confirmProject(project.id, { confirm: true, acceptAssumptions: true });
     assert.equal(confirmed.status, 'executing');
     assert.ok((confirmed.taskIds || []).length >= 2);
 
@@ -171,7 +171,7 @@ async function main() {
     const tools = new Toolbox(store);
     const engine = new AgentEngine({ store, llm, tools });
     const res = await engine.createTask({ title: 'Proyek depends', description: 'proyek uji dependensi', mode: 'project' });
-    const confirmed = await engine.confirmProject(res.id, { confirm: true });
+    const confirmed = await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const st = store.get();
     const a = st.tasks.find((t) => t.title === 'Task A');
     const b = st.tasks.find((t) => t.title === 'Task B');
@@ -218,7 +218,7 @@ async function main() {
     const tools = new Toolbox(store);
     const engine = new AgentEngine({ store, llm, tools });
     const res = await engine.createTask({ title: 'Proyek dep fail', description: 'uji dep gagal', mode: 'project' });
-    await engine.confirmProject(res.id, { confirm: true });
+    await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const a = store.get().tasks.find((t)=>t.title==='Task A');
     store.update((s)=>{ const t=s.tasks.find((x)=>x.id===a.id); t.status='failed'; t.result='boom'; t.completedAt=Date.now(); });
     engine.processTask = async () => {};
@@ -265,7 +265,7 @@ async function main() {
     const engine = new AgentEngine({ store, llm, tools });
 
     const res = await engine.createTask({ title: 'Proyek delegasi', description: 'uji delegasi proyek', mode: 'project' });
-    await engine.confirmProject(res.id, { confirm: true });
+    await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const main = store.get().tasks.find((t)=>t.title==='Task Utama');
     assert.ok(main);
 
@@ -307,7 +307,7 @@ async function main() {
     const tools = new Toolbox(store);
     const engine = new AgentEngine({ store, llm, tools });
     const res = await engine.createTask({ title: 'Proyek eksekusi', description: 'uji feedback executing', mode: 'project' });
-    await engine.confirmProject(res.id, { confirm: true });
+    await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const before = store.get().projects.find((p)=>p.id===res.id);
     assert.equal(before.status, 'executing');
     await assert.rejects(

@@ -565,9 +565,16 @@ class AgentOfficeServer {
       const rel = url.searchParams.get('path') || '.';
       try {
         const target = tools.safePath(rel, store.get().settings);
-        const items = fs.readdirSync(target, { withFileTypes: true }).map((i) => ({
-          name: i.name, dir: i.isDirectory(),
-        }));
+        const items = fs.readdirSync(target, { withFileTypes: true }).map((i) => {
+          let mtime = null; let size = null;
+          try {
+            const st = fs.statSync(path.join(target, i.name));
+            mtime = st.mtimeMs;
+            size = st.isFile() ? st.size : null;
+          } catch { /* file hilang saat dibaca: tetap tampilkan */ }
+          return { name: i.name, dir: i.isDirectory(), mtime, size };
+        }).sort((a, b) => (Number(b.dir) - Number(a.dir)) || ((b.mtime || 0) - (a.mtime || 0)) || a.name.localeCompare(b.name));
+        // Folder dulu, lalu terbaru dulu (mtime) di tiap kelompok.
         return this.send(res, 200, { ok: true, path: path.relative(store.get().settings.workspace, target) || '.', items });
       } catch (err) {
         return this.send(res, 400, { ok: false, error: err.message });
@@ -756,4 +763,4 @@ if (require.main === module) {
 module.exports = AgentOfficeServer;
 module.exports.AgentOfficeServer = AgentOfficeServer;
 module.exports.createServer = (opts) => new AgentOfficeServer(opts);
-
+

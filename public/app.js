@@ -285,7 +285,7 @@
           </div>` : ''}
         ${canConfirm ? `
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
-            <button class="btn tiny primary project-confirm" data-id="${esc(p.id)}">Konfirmasi &amp; bagi tugas</button>
+            <button class="btn tiny primary project-confirm" data-id="${esc(p.id)}">${(p.plan?.checklist?.items || []).some((i) => i.status === 'undecided') ? 'Setujui asumsi &amp; bagi tugas' : 'Konfirmasi &amp; bagi tugas'}</button>
             <button class="btn tiny ghost project-feedback" data-id="${esc(p.id)}">Kirim masukan/revisi</button>
           </div>` : ''}
       </div>`;
@@ -792,6 +792,19 @@
   }
 
   /* ============================== File Browser ============================ */
+  function formatFileDate(mtime) {
+    if (!mtime) return '';
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit',
+      }).format(new Date(mtime)) + ' WIB';
+    } catch { return ''; }
+  }
+  function fileDateSpan(i) {
+    const d = formatFileDate(i.mtime);
+    return d ? `<span class="file-date" title="Terakhir diubah">${esc(d)}</span>` : '';
+  }
   function setFileSelection(path, isDir) {
     ui.selectedFile = path || null;
     ui.selectedFileIsDir = !!isDir;
@@ -830,6 +843,7 @@
         <div class="file-row" data-path="${esc(full)}" data-dir="${i.dir}" data-name="${esc(i.name)}" title="Klik untuk memilih, klik dua kali untuk membuka">
           <span class="file-icon">${i.dir ? '📁' : '📄'}</span>
           <span class="file-name">${esc(i.name)}</span>
+          ${fileDateSpan(i)}
           <span class="file-tag">${i.dir ? 'folder' : 'file'}</span>
           <button class="btn tiny ghost danger-text" data-del="${esc(full)}" data-dir="${i.dir}" title="Hapus">🗑</button>
         </div>`;
@@ -858,6 +872,7 @@
         <div class="file-row" data-path="${esc(full)}" data-dir="${i.dir}" data-name="${esc(i.name)}" title="Klik untuk memilih, klik dua kali untuk membuka">
           <span class="file-icon">${i.dir ? '📁' : '📄'}</span>
           <span class="file-name">${esc(i.name)}</span>
+          ${fileDateSpan(i)}
           <button class="btn tiny ghost danger-text" data-del="${esc(full)}" data-dir="${i.dir}" title="Hapus">🗑</button>
         </div>`;
         }).join('') : '<p class="hint">Folder kosong.</p>')
@@ -1222,8 +1237,16 @@
       const confirmBtn = e.target.closest('.project-confirm');
       if (confirmBtn) {
         e.preventDefault();
+        const proj = (ui.state.projects || []).find((x) => x.id === confirmBtn.dataset.id);
+        const undecided = (proj?.plan?.checklist?.items || []).filter((i) => i.status === 'undecided');
+        let acceptAssumptions = false;
+        if (undecided.length) {
+          const lines = undecided.map((i) => `- ${i.label}: ${i.assumption}`).join('\n');
+          if (!confirm(`Checklist Nova: ${undecided.length} item belum diputuskan.\n\nSetujui asumsi berikut dan bagi tugas?\n${lines}\n\nBatal = jawab dulu lewat "Kirim masukan/revisi".`)) return;
+          acceptAssumptions = true;
+        }
         confirmBtn.disabled = true;
-        const r = await API.post('/api/project/' + confirmBtn.dataset.id + '/confirm', { confirm: true });
+        const r = await API.post('/api/project/' + confirmBtn.dataset.id + '/confirm', { confirm: true, acceptAssumptions });
         if (!r.ok) alert(r.error || 'Gagal konfirmasi proyek.');
         return;
       }

@@ -147,7 +147,7 @@ async function testTerminalProjectClosesWithFailureSummary() {
       description: 'proyek uji penutupan status besar kompleks',
       mode: 'project',
     });
-    await engine.confirmProject(res.id, { confirm: true });
+    await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
 
     const st = store.get();
     const design = st.tasks.find((t) => t.title === 'Dokumen Desain');
@@ -227,7 +227,7 @@ async function testRetryEscalatedReopensDependents() {
     };
     const { engine } = makeEngine(store, llm);
     const res = await engine.createTask({ title: 'Proyek reopen', description: 'uji reopen dependen', mode: 'project' });
-    await engine.confirmProject(res.id, { confirm: true });
+    await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     engine.processTask = async () => {};
 
     const one = store.get().tasks.find((t) => t.title === 'Tahap Satu');
@@ -393,7 +393,7 @@ async function testFullPlanAndReportReadable() {
     assert.ok(String(p.planText).includes('Kriteria selesai'), 'rencana memuat kriteria selesai');
     assert.ok(String(p.planText).includes('Semua fitur jalan'), 'kriteria selesai utuh (tidak terpotong)');
 
-    await engine.confirmProject(res.id, { confirm: true });
+    await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const task = store.get().tasks.find((t) => t.title === 'Implementasi inti');
     store.update((s) => {
       const t = s.tasks.find((x) => x.id === task.id);

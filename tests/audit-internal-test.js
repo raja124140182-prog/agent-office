@@ -153,7 +153,7 @@ async function testUnknownDependencyWarning() {
     assert(/TIDAK_ADA/.test(String(planProj.planText || '')), 'planText memuat peringatan dependensi tak dikenal');
     assert((planProj.warnings || []).some((w) => /TIDAK_ADA/.test(w)), 'project.warnings memuat peringatan saat perencanaan');
 
-    await engine.confirmProject(projectId, { confirm: true });
+    await engine.confirmProject(projectId, { confirm: true, acceptAssumptions: true });
 
     const p = store.get().projects.find((x) => x.id === projectId);
     const warnings = (p.warnings || []).join('\n');
@@ -192,7 +192,7 @@ async function testSummaryNotDouble() {
       description: 'proyek uji ringkasan ganda besar kompleks',
       mode: 'project',
     });
-    await engine.confirmProject(res.id, { confirm: true });
+    await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const t = store.get().tasks.find((x) => x.title === 'Task A');
     store.update((s) => {
       const tt = s.tasks.find((x) => x.id === t.id);
@@ -275,7 +275,7 @@ async function testHeadReviewOfDelegatedSubtask() {
     };
     const { engine } = makeEngine(store, llm);
     const res = await engine.createTask({ title: 'Proyek delegasi', description: 'proyek uji delegasi besar kompleks', mode: 'project' });
-    await engine.confirmProject(res.id, { confirm: true });
+    await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
 
     const main = store.get().tasks.find((x) => x.title === 'Task Utama');
     assert(main, 'task utama dibuat');
