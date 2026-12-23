@@ -23,7 +23,8 @@
     'lumen', 'vera', 'jin', 'tess',
   ];
   const ASSET_FILES = {
-    background: '/assets/office-bg.webp',
+    background: '/assets/office-empty.webp',
+    props: '/assets/props.webp',
     sprites: '/assets/sprites.webp',
     portraits: ['/assets/portraits-1.webp', '/assets/portraits-2.webp', '/assets/portraits-3.webp'],
     walk: ['/assets/walk-1.webp', '/assets/walk-2.webp', '/assets/walk-3.webp'],
@@ -76,6 +77,30 @@
     mira: { x: 128, y: 504 }, zen: { x: 268, y: 482 }, pio: { x: 172, y: 580 }, orion: { x: 312, y: 556 },
     lumen: { x: 306, y: 684 }, vera: { x: 462, y: 660 }, jin: { x: 356, y: 792 }, tess: { x: 528, y: 766 },
   };
+  // Aset perabot terpisah dari sheet props (grid 4x3): tiap meja agen
+  // adalah aset meja+monitor, kursi di titik duduk agen, aksesoris
+  // lounge. Digambar berurutan kedalaman (y) bersama agen.
+  const PROP_CELLS = {
+    deskBlue: { col: 0, row: 0 }, deskPink: { col: 1, row: 0 }, chair: { col: 2, row: 0 },
+    shelf: { col: 3, row: 0 }, plant: { col: 0, row: 1 }, sofa: { col: 1, row: 1 },
+    table: { col: 2, row: 1 }, lamp: { col: 3, row: 1 }, globe: { col: 0, row: 2 },
+    banner: { col: 1, row: 2 }, books: { col: 2, row: 2 }, coffee: { col: 3, row: 2 },
+  };
+  const LOUNGE_PROPS = [
+    { kind: 'sofa', x: 800, y: 560, h: 92 }, { kind: 'table', x: 800, y: 618, h: 64 },
+    { kind: 'plant', x: 660, y: 540, h: 84 }, { kind: 'lamp', x: 948, y: 548, h: 104 },
+    { kind: 'globe', x: 1010, y: 420, h: 92 }, { kind: 'books', x: 596, y: 600, h: 56 },
+    { kind: 'banner', x: 800, y: 360, h: 110 },
+  ];
+  function propsForAgents(agents) {
+    const out = [];
+    for (const a of agents || []) {
+      const d = deskOf(a);
+      out.push({ kind: a.department === 'design' ? 'deskPink' : 'deskBlue', x: d.x + 34, y: d.y - 6, h: 86, deskFor: a.id });
+      out.push({ kind: 'chair', x: d.x - 26, y: d.y + 4, h: 72, chairFor: a.id });
+    }
+    return out.concat(LOUNGE_PROPS);
+  }
   const ROOM_BY_DEPARTMENT = { brain: 'leadership', engineering: 'engineering', research: 'research', design: 'design', ops: 'ops', qa: 'qa', lounge: 'lounge' };
   function deskOf(agent) {
     if (agent && DESKS[agent.id]) return { ...DESKS[agent.id] };
@@ -240,7 +265,7 @@
   const assets = {
     background: null, sprites: null, spriteCells: null,
     portraits: [null, null, null], walk: [null, null, null], walkCells: [null, null, null],
-    idle: [null, null, null], idleCells: [null, null, null],
+    idle: [null, null, null], idleCells: [null, null, null], props: null, propCells: null,
     loading: false,
   };
   let lastPortrait = null;
@@ -338,6 +363,11 @@
       assets.walk[i] = processed.canvas;
       assets.walkCells[i] = segmentCells(processed, 9, WALK_FRAMES);
     }));
+    load(ASSET_FILES.props, (img) => {
+      const processed = keyOutWhite(img);
+      assets.props = processed.canvas;
+      assets.propCells = segmentCells(processed, 3, 4);
+    });
     ASSET_FILES.idle.forEach((src, i) => load(src, (img) => {
       const processed = keyOutWhite(img);
       assets.idle[i] = processed.canvas;
@@ -549,6 +579,23 @@
       }
     }
   }
+  function drawProp(prop) {
+    if (!assets.props) return;
+    const cellRef = PROP_CELLS[prop.kind];
+    if (!cellRef) return;
+    const cells = assets.propCells && assets.propCells[cellRef.row];
+    const cell = cells && cells[cellRef.col];
+    ctx.beginPath(); ctx.ellipse(prop.x, prop.y + 3, prop.h * 0.42, prop.h * 0.1, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(30,20,10,0.28)'; ctx.fill();
+    if (cell) {
+      const width = prop.h * (cell.w / cell.h);
+      ctx.drawImage(assets.props, cell.x, cell.y, cell.w, cell.h, prop.x - width / 2, prop.y - prop.h, width, prop.h);
+    } else {
+      const sw = (assets.props.width || 2048) / 4, sh = (assets.props.height || 1536) / 3;
+      const width = prop.h * (sw / sh);
+      ctx.drawImage(assets.props, cellRef.col * sw, cellRef.row * sh, sw, sh, prop.x - width / 2, prop.y - prop.h, width, prop.h);
+    }
+  }
   function drawWorld(now, dt) {
     ctx.save(); applyCamera();
     if (assets.background) ctx.drawImage(assets.background, 0, 0, W, H);
@@ -560,8 +607,19 @@
     }
     if (state) {
       moveDraw(dt, now);
-      const sorted = [...(state.agents || [])].sort((a, b) => (drawPos.get(a.id)?.y || 0) - (drawPos.get(b.id)?.y || 0));
-      for (const agent of sorted) { const p = drawPos.get(agent.id); if (p) drawAgent(agent, p, now); }
+      // Kedalaman: perabot dan agen digambar urut y, jadi agen bisa
+      // berjalan di belakang atau di depan meja dengan benar.
+      const items = [];
+      for (const prop of propsForAgents(state.agents || [])) items.push({ y: prop.y, prop });
+      for (const agent of state.agents || []) {
+        const p = drawPos.get(agent.id);
+        if (p) items.push({ y: p.y, agent, p });
+      }
+      items.sort((a, b) => a.y - b.y);
+      for (const item of items) {
+        if (item.prop) drawProp(item.prop);
+        else drawAgent(item.agent, item.p, now);
+      }
     }
     ctx.restore();
     ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
@@ -658,7 +716,7 @@
     fitToView: () => fitToView(),
     _route: { idleGoal, headOf, pathPoints, reportRoute, detectCompletions, goalFor, routes, deskOf },
     _popup: { POPUP_ROOMS, roomOfAgent, expressionFor, reviewSignature, detectReportEvents, shouldShowReport, createReportQueue, EMOTION_BADGES },
-    _assets: { AGENT_ORDER, ASSET_FILES, DESKS, assetFor, deskOf },
+    _assets: { AGENT_ORDER, ASSET_FILES, DESKS, PROP_CELLS, LOUNGE_PROPS, propsForAgents, assetFor, deskOf },
     _walk: { WALK_FRAME_MS, WALK_FRAMES, IDLE_FRAME_MS, IDLE_FRAMES, SPRITE_HEIGHT, walkFrameAt, idleFrameAt, spriteChoice, segmentCells },
   };
   if (typeof window !== 'undefined') window.Office = api;
