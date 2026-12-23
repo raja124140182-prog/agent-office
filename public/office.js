@@ -104,8 +104,10 @@
     const out = [];
     for (const a of agents || []) {
       const d = deskOf(a);
-      out.push({ kind: a.department === 'design' ? 'deskPink' : 'deskBlue', x: d.x + 34, y: d.y - 6, h: 86, deskFor: a.id });
-      out.push({ kind: 'chair', x: d.x - 26, y: d.y + 4, h: 72, chairFor: a.id });
+      // Workstation seragam: kursi tepat di titik agen, meja sejajar
+      // di sisi kanan dengan offset sama untuk semua agen/ruangan.
+      out.push({ kind: a.department === 'design' ? 'deskPink' : 'deskBlue', x: d.x + 78, y: d.y - 4, h: 80, deskFor: a.id });
+      out.push({ kind: 'chair', x: d.x, y: d.y + 6, h: 68, chairFor: a.id });
     }
     return out.concat(currentRoom !== 'all' && ROOM_LAYOUTS[currentRoom] ? ROOM_LAYOUTS[currentRoom].props : LOUNGE_PROPS);
   }
@@ -124,14 +126,22 @@
   ];
   // Tampilan sementara tema siang hangat: latar hangat yang sama,
   // tetapi tiap ruangan punya tint, aksen, props, dan tata meja sendiri.
+  // Penataan rapi deterministik di lantai kosong latar ruangan:
+  // pimpinan formasi 1-3-3 (Nova tengah belakang), tiap divisi kepala
+  // tengah belakang + 4 pekerja satu baris sejajar berjarak 300px.
+  // Props dekor simetris di sudut, jauh dari grid meja/kursi.
+  // aisleY = lorong jalan antarbaris agar rute tidak menembus meja.
+  const DIVISION_DESKS = [[800, 500], [350, 720], [650, 720], [950, 720], [1250, 720]];
   const ROOM_LAYOUTS = {
-    leadership: { tint: 'rgba(245,197,81,0.14)', accent: '#b45309', props: [{kind:'banner',x:800,y:300,h:110},{kind:'plant',x:250,y:560,h:100},{kind:'lamp',x:1350,y:560,h:110},{kind:'sofa',x:800,y:760,h:92}], desks: [[800,390],[560,470],[1040,470],[380,620],[650,650],[950,650],[1220,620]] },
-    engineering: { tint: 'rgba(20,184,166,0.13)', accent: '#0f766e', props: [{kind:'shelf',x:260,y:430,h:110},{kind:'globe',x:1340,y:430,h:96},{kind:'plant',x:800,y:760,h:92}], desks: [[800,400],[480,560],[1120,560],[620,730],[980,730]] },
-    research: { tint: 'rgba(59,130,246,0.13)', accent: '#1d4ed8', props: [{kind:'books',x:300,y:460,h:80},{kind:'shelf',x:1300,y:450,h:115},{kind:'globe',x:800,y:760,h:96}], desks: [[800,400],[480,560],[1120,560],[620,730],[980,730]] },
-    design: { tint: 'rgba(236,72,153,0.13)', accent: '#be185d', props: [{kind:'banner',x:800,y:300,h:110},{kind:'plant',x:280,y:600,h:100},{kind:'lamp',x:1320,y:600,h:110}], desks: [[800,400],[480,560],[1120,560],[620,730],[980,730]] },
-    ops: { tint: 'rgba(249,115,22,0.13)', accent: '#c2410c', props: [{kind:'shelf',x:280,y:450,h:110},{kind:'coffee',x:1320,y:520,h:76},{kind:'plant',x:800,y:760,h:92}], desks: [[800,400],[480,560],[1120,560],[620,730],[980,730]] },
-    qa: { tint: 'rgba(168,85,247,0.13)', accent: '#7e22ce', props: [{kind:'books',x:300,y:470,h:80},{kind:'banner',x:800,y:300,h:105},{kind:'lamp',x:1300,y:600,h:108}], desks: [[800,400],[480,560],[1120,560],[620,730],[980,730]] },
-    lounge: { tint: 'rgba(34,197,94,0.12)', accent: '#15803d', props: LOUNGE_PROPS, desks: [] },
+    leadership: { tint: 'rgba(245,197,81,0.14)', accent: '#b45309', aisleY: 705, props: [{kind:'plant',x:170,y:830,h:92},{kind:'lamp',x:1430,y:830,h:100}], desks: [[800,480],[500,640],[800,640],[1100,640],[500,800],[800,800],[1100,800]] },
+    engineering: { tint: 'rgba(20,184,166,0.13)', accent: '#0f766e', aisleY: 610, props: [{kind:'plant',x:150,y:830,h:92},{kind:'globe',x:1450,y:830,h:92}], desks: DIVISION_DESKS },
+    research: { tint: 'rgba(59,130,246,0.13)', accent: '#1d4ed8', aisleY: 610, props: [{kind:'books',x:150,y:830,h:72},{kind:'globe',x:1450,y:830,h:92}], desks: DIVISION_DESKS },
+    design: { tint: 'rgba(236,72,153,0.13)', accent: '#be185d', aisleY: 610, props: [{kind:'plant',x:150,y:830,h:92},{kind:'lamp',x:1450,y:830,h:100}], desks: DIVISION_DESKS },
+    ops: { tint: 'rgba(249,115,22,0.13)', accent: '#c2410c', aisleY: 610, props: [{kind:'coffee',x:150,y:830,h:72},{kind:'plant',x:1450,y:830,h:92}], desks: DIVISION_DESKS },
+    qa: { tint: 'rgba(168,85,247,0.13)', accent: '#7e22ce', aisleY: 610, props: [{kind:'books',x:150,y:830,h:72},{kind:'lamp',x:1450,y:830,h:100}], desks: DIVISION_DESKS },
+    // Lounge: latar sudah berisi sofa + rak server, tanpa props overlay
+    // dan tanpa meja agen agar tidak dobel perabot.
+    lounge: { tint: 'rgba(34,197,94,0.12)', accent: '#15803d', aisleY: 720, props: [], desks: [] },
   };
   const ROOM_MEMBERS = {
     leadership: ['nova','echo','kai','sage','pixel','bolt','aegis'],
@@ -196,6 +206,17 @@
       || (agents || []).find((a) => a.id === 'nova') || null;
   }
   function pathPoints(from, to) {
+    // Di ruangan khusus: jalan tegak ke lorong antarbaris, menyusuri
+    // lorong, lalu tegak ke tujuan — tidak menembus meja/kursi grid.
+    const layout = currentRoom !== 'all' ? ROOM_LAYOUTS[currentRoom] : null;
+    if (layout && layout.aisleY) {
+      if (Math.abs(from.y - to.y) < 4) return [{ x: to.x, y: to.y }];
+      return [
+        { x: from.x, y: layout.aisleY },
+        { x: to.x, y: layout.aisleY },
+        { x: to.x, y: to.y },
+      ];
+    }
     if (Math.hypot(to.x - from.x, to.y - from.y) < 300) return [{ x: to.x, y: to.y }];
     return [
       { x: from.x, y: Math.max(300, Math.min(640, from.y)) },
@@ -208,7 +229,10 @@
     const head = headOf(agent, agents, departments);
     if (!head || !agent) return [];
     const own = deskOf(agent), headDesk = deskOf(head);
-    const stand = { x: headDesk.x - 58, y: headDesk.y + 16 };
+    // Di ruangan khusus titik lapor di kiri kepala, bebas kursi/meja grid.
+    const stand = currentRoom !== 'all'
+      ? { x: headDesk.x - 150, y: headDesk.y + 10 }
+      : { x: headDesk.x - 58, y: headDesk.y + 16 };
     const title = String(taskTitle || 'tugas').slice(0, 24);
     const steps = pathPoints(own, stand).map((p) => ({ ...p, kind: 'walk' }));
     steps[steps.length - 1] = { ...stand, kind: 'report', pauseMs: REPORT_PAUSE_MS, bubble: `Lapor, ${head.name}: "${title}" selesai ✓` };
