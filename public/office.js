@@ -2,7 +2,8 @@
  * OfficeCanvas — kantor virtual HD-2D berbasis aset gambar sungguhan.
  * Latar aula, sprite chibi 27 agen, dan potret dialog dipotong dari
  * sheet gambar di /assets/ (office-bg.webp, sprites.webp,
- * portraits-1..3.webp). Tidak ada lagi gambar prosedural ruangan/wajah.
+ * portraits-1..3.webp, walk-1..3.webp frame jalan 4 frame per agen).
+ * Tidak ada lagi gambar prosedural ruangan/wajah.
  * Perilaku: idle di meja area divisi; pekerja selesai jalan melapor ke
  * kepala divisi lalu kembali; kepala divisi menemui Nova; pop-up laporan
  * dialog game dengan potret asli + badge emosi, disaring per ruangan.
@@ -12,6 +13,7 @@
 (function () {
   'use strict';
   const W = 1600, H = 900, WALK_SPEED = 170, REPORT_PAUSE_MS = 2600;
+  const WALK_FRAME_MS = 140, WALK_FRAMES = 4, SPRITE_HEIGHT = 80;
 
   const AGENT_ORDER = [
     'nova', 'echo', 'kai', 'sage', 'pixel', 'bolt', 'aegis',
@@ -23,6 +25,7 @@
     background: '/assets/office-bg.webp',
     sprites: '/assets/sprites.webp',
     portraits: ['/assets/portraits-1.webp', '/assets/portraits-2.webp', '/assets/portraits-3.webp'],
+    walk: ['/assets/walk-1.webp', '/assets/walk-2.webp', '/assets/walk-3.webp'],
   };
   function assetFor(agentId) {
     const index = AGENT_ORDER.indexOf(agentId);
@@ -31,7 +34,27 @@
       index,
       sprite: { col: index % 9, row: Math.floor(index / 9), cols: 9, rows: 3 },
       portrait: { sheet: Math.floor(index / 9), col: (index % 9) % 3, row: Math.floor((index % 9) / 3), cols: 3, rows: 3 },
+      walk: { sheet: Math.floor(index / 9), row: index % 9, frames: WALK_FRAMES, rows: 9 },
     };
+  }
+  // Frame jalan berganti tiap WALK_FRAME_MS selama bergerak; offset per
+  // agen agar langkah 27 agen tidak serempak. Diam -> -1 (sprite idle).
+  function walkFrameAt(time, index, moving) {
+    if (!moving) return -1;
+    return Math.floor(((Number(time) || 0) + (Number(index) || 0) * 70) / WALK_FRAME_MS) % WALK_FRAMES;
+  }
+  // Pilihan gambar agen (murni, bisa dites): bergerak memakai frame jalan
+  // sheet-nya, diam/working memakai sprite idle; flip bila menghadap kiri
+  // (frame jalan asli menghadap kanan).
+  function spriteChoice(agentId, opts) {
+    const asset = assetFor(agentId);
+    if (!asset) return null;
+    const o = opts || {};
+    const frame = walkFrameAt(o.time, asset.index, !!o.moving);
+    if (frame >= 0) {
+      return { kind: 'walk', index: asset.index, sheet: asset.walk.sheet, row: asset.walk.row, frame, flip: o.facing < 0 };
+    }
+    return { kind: 'idle', index: asset.index, col: asset.sprite.col, row: asset.sprite.row, frame: -1, flip: o.facing < 0 };
   }
   // Meja di dunia 1600x900 sesuai area karpet latar baru: pimpinan emas
   // atas-tengah, research biru kiri-tengah, ops merah kiri, qa ungu
@@ -207,7 +230,11 @@
   }
 
   /* ============================ Pemuatan aset ============================ */
-  const assets = { background: null, sprites: null, portraits: [null, null, null], loading: false };
+  const assets = {
+    background: null, sprites: null, spriteCells: null,
+    portraits: [null, null, null], walk: [null, null, null], walkCells: [null, null, null],
+    loading: false,
+  };
   let lastPortrait = null;
   function isNearWhite(data, i) {
     const r = data[i], g = data[i + 1], b = data[i + 2];
@@ -247,15 +274,62 @@
         }
       }
       g.putImageData(imageData, 0, 0);
-      return c;
-    } catch (err) { return img; }
+      return { canvas: c, data, width: w, height: h };
+    } catch (err) { return { canvas: img, data: null, width: img.naturalWidth || img.width, height: img.naturalHeight || img.height }; }
+  }
+  // Kotak isi tiap karakter di sheet: pita baris dibagi menurut celah
+  // kolom transparan. Sheet hasil generate tidak selalu grid seragam
+  // (walk-3 berisi 8 frame per baris), jadi segmentasi dari isi gambar
+  // membuat kaki tiap frame tepat di dasar kotak dan ukuran konsisten.
+  // Bila frame terdeteksi lebih dari yang dibutuhkan, ambil tersebar rata.
+  function segmentCells(processed, rows, perRow) {
+    if (!processed || !processed.data) return null;
+    const { data, width: w, height: h } = processed;
+    const out = [];
+    for (let r = 0; r < rows; r++) {
+      const y0 = Math.floor((r * h) / rows), y1 = Math.floor(((r + 1) * h) / rows);
+      const runs = [];
+      let start = -1;
+      for (let x = 0; x <= w; x++) {
+        let filled = false;
+        if (x < w) {
+          for (let y = y0; y < y1; y++) if (data[(y * w + x) * 4 + 3] > 10) { filled = true; break; }
+        }
+        if (filled && start < 0) start = x;
+        if (!filled && start >= 0) { if (x - start > 3) runs.push([start, x - 1]); start = -1; }
+      }
+      let picked = runs;
+      if (runs.length > perRow) {
+        picked = [];
+        for (let i = 0; i < perRow; i++) picked.push(runs[Math.floor((i * runs.length) / perRow)]);
+      }
+      out.push(picked.map(([x0, x1]) => {
+        let top = y1, bottom = y0;
+        for (let y = y0; y < y1; y++) {
+          for (let x = x0; x <= x1; x++) {
+            if (data[(y * w + x) * 4 + 3] > 10) { if (y < top) top = y; if (y > bottom) bottom = y; break; }
+          }
+        }
+        return { x: x0, y: top, w: x1 - x0 + 1, h: bottom - top + 1 };
+      }));
+    }
+    return out;
   }
   function loadAssets() {
     if (assets.loading || typeof Image === 'undefined' || typeof document === 'undefined') return;
     assets.loading = true;
     const load = (src, done) => { const img = new Image(); img.onload = () => done(img); img.onerror = () => {}; img.src = src; };
     load(ASSET_FILES.background, (img) => { assets.background = img; });
-    load(ASSET_FILES.sprites, (img) => { assets.sprites = keyOutWhite(img); });
+    load(ASSET_FILES.sprites, (img) => {
+      const processed = keyOutWhite(img);
+      assets.sprites = processed.canvas;
+      assets.spriteCells = segmentCells(processed, 3, 9);
+    });
+    ASSET_FILES.walk.forEach((src, i) => load(src, (img) => {
+      const processed = keyOutWhite(img);
+      assets.walk[i] = processed.canvas;
+      assets.walkCells[i] = segmentCells(processed, 9, WALK_FRAMES);
+    }));
     ASSET_FILES.portraits.forEach((src, i) => load(src, (img) => {
       assets.portraits[i] = img;
       if (lastPortrait) drawPortrait(lastPortrait.canvas, lastPortrait.agent, lastPortrait.expression);
@@ -308,21 +382,49 @@
   function drawAgent(agent, p, time) {
     const asset = assetFor(agent.id), skin = agentSkins[agent.id] || {};
     const scale = Number.isFinite(Number(skin.scale)) ? Math.max(0.7, Math.min(1.4, Number(skin.scale))) : 1;
-    const bob = p.moving ? Math.abs(Math.sin(time / 110 + p.x * 0.05)) * 5 : Math.sin(time / 900 + p.x * 0.03) * 1.2;
-    const height = 80 * scale;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y + 4, 24 * scale, 7 * scale, 0, 0, Math.PI * 2);
+    // Tinggi tampil sama untuk sprite diam dan frame jalan agar transisi
+    // tidak melompat; dasar kotak isi (kaki) napak di titik lantai p.y.
+    const height = SPRITE_HEIGHT * scale, feetY = p.y + 2;
+    const choice = spriteChoice(agent.id, { moving: p.moving, time, facing: p.facing });
+    const walking = !!(choice && choice.kind === 'walk' && assets.walk[choice.sheet]
+      && assets.walkCells[choice.sheet] && assets.walkCells[choice.sheet][choice.row]
+      && assets.walkCells[choice.sheet][choice.row][choice.frame]);
+    // Bayangan tetap di lantai, sedikit menyusut pada frame melangkah.
+    const shadowScale = walking && choice.frame % 2 === 1 ? 0.82 : 1;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y + 4, 24 * scale * shadowScale, 7 * scale * shadowScale, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(30,20,10,0.35)'; ctx.fill();
-    if (assets.sprites && asset) {
-      const sheet = assets.sprites, sw = (sheet.width || 2048) / 9, sh = (sheet.height || 1152) / 3;
-      const width = height * (sw / sh);
-      ctx.save(); ctx.translate(p.x, p.y - bob);
-      if (p.facing < 0) ctx.scale(-1, 1);
-      ctx.drawImage(sheet, asset.sprite.col * sw, asset.sprite.row * sh, sw, sh, -width / 2, -height, width, height);
+    let drawn = false;
+    if (asset && walking) {
+      const cell = assets.walkCells[choice.sheet][choice.row][choice.frame];
+      const width = height * (cell.w / cell.h);
+      ctx.save(); ctx.translate(p.x, feetY);
+      if (choice.flip) ctx.scale(-1, 1);
+      ctx.drawImage(assets.walk[choice.sheet], cell.x, cell.y, cell.w, cell.h, -width / 2, -height, width, height);
       ctx.restore();
-    } else {
-      ctx.beginPath(); ctx.arc(p.x, p.y - 34 - bob, 17, 0, Math.PI * 2);
+      drawn = true;
+    } else if (assets.sprites && asset) {
+      const cells = assets.spriteCells && assets.spriteCells[asset.sprite.row];
+      const cell = cells && cells[asset.sprite.col];
+      // Napas halus saat diam: tinggi berubah tipis, kaki tetap napak.
+      const breathe = p.moving ? 1 : 1 + Math.sin(time / 900 + p.x * 0.03) * 0.012;
+      const drawH = height * breathe;
+      ctx.save(); ctx.translate(p.x, feetY);
+      if (p.facing < 0) ctx.scale(-1, 1);
+      if (cell) {
+        const width = drawH * (cell.w / cell.h);
+        ctx.drawImage(assets.sprites, cell.x, cell.y, cell.w, cell.h, -width / 2, -drawH, width, drawH);
+      } else {
+        const sheet = assets.sprites, sw = (sheet.width || 2048) / 9, sh = (sheet.height || 1152) / 3;
+        const width = drawH * (sw / sh);
+        ctx.drawImage(sheet, asset.sprite.col * sw, asset.sprite.row * sh, sw, sh, -width / 2, -drawH, width, drawH);
+      }
+      ctx.restore();
+      drawn = true;
+    }
+    if (!drawn) {
+      ctx.beginPath(); ctx.arc(p.x, p.y - 34, 17, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(30,41,59,0.75)'; ctx.fill();
-      text((agent.name || '?').slice(0, 1), p.x, p.y - 29 - bob, '#fff', 15, 'center', true);
+      text((agent.name || '?').slice(0, 1), p.x, p.y - 29, '#fff', 15, 'center', true);
     }
     if (selectedId === agent.id || hoverId === agent.id) {
       ctx.beginPath(); ctx.ellipse(p.x, p.y + 4, 30 * scale, 9 * scale, 0, 0, Math.PI * 2);
@@ -534,6 +636,7 @@
     _route: { idleGoal, headOf, pathPoints, reportRoute, detectCompletions, goalFor, routes, deskOf },
     _popup: { POPUP_ROOMS, roomOfAgent, expressionFor, reviewSignature, detectReportEvents, shouldShowReport, createReportQueue, EMOTION_BADGES },
     _assets: { AGENT_ORDER, ASSET_FILES, DESKS, assetFor, deskOf },
+    _walk: { WALK_FRAME_MS, WALK_FRAMES, SPRITE_HEIGHT, walkFrameAt, spriteChoice, segmentCells },
   };
   if (typeof window !== 'undefined') window.Office = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -3,7 +3,9 @@
  * Tes: (a) idle di meja bukan home, (b) rute lapor pekerja->kepala->kembali
  * dan kepala->Nova, (c) endpoint file memuat mtime + urutan terbaru,
  * (d) checklist Nova web/game + gerbang item belum diputuskan,
- * (e) pemetaan aset gambar 27 agen unik.
+ * (e) pemetaan aset gambar 27 agen unik,
+ * (f) frame jalan: pemetaan walk unik, frame berganti saat bergerak,
+ *     diam memakai sprite idle, flip arah, segmentasi sheet.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -218,12 +220,62 @@ async function main() {
     assert.equal(A.assetFor('nova').index, 0);
     assert.equal(A.assetFor('tess').index, 26);
     assert.equal(A.assetFor('tidak-ada'), null);
-    for (const f of [A.ASSET_FILES.background, A.ASSET_FILES.sprites, ...A.ASSET_FILES.portraits]) {
+    for (const f of [A.ASSET_FILES.background, A.ASSET_FILES.sprites, ...A.ASSET_FILES.portraits, ...A.ASSET_FILES.walk]) {
       const file = path.join(__dirname, '..', 'public', f);
       assert.ok(fs.existsSync(file) && fs.statSync(file).size > 100000, `aset ${f} ada di repo`);
     }
     const officeJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'office.js'), 'utf8');
     assert.ok(!officeJs.includes('LOOKS'), 'gambar prosedural lama sudah dibuang');
+  });
+  await test('(f) frame jalan 27 agen: pemetaan unik, berganti saat bergerak, idle saat diam, flip arah', async () => {
+    const { store } = makeStore();
+    const A = Office._assets, W = Office._walk;
+    assert.equal(W.WALK_FRAMES, 4);
+    assert.ok(W.WALK_FRAME_MS >= 100 && W.WALK_FRAME_MS <= 200, 'frame berganti sekitar 140ms');
+    const walkRows = new Set();
+    for (const a of store.get().agents) {
+      const asset = A.assetFor(a.id);
+      assert.ok(asset.walk, `${a.id} punya pemetaan walk`);
+      assert.equal(asset.walk.frames, 4, `${a.id} 4 frame jalan`);
+      walkRows.add(`${asset.walk.sheet},${asset.walk.row}`);
+    }
+    assert.equal(walkRows.size, 27, 'baris walk semua unik');
+    assert.deepEqual(A.assetFor('nova').walk, { sheet: 0, row: 0, frames: 4, rows: 9 });
+    assert.deepEqual(A.assetFor('rin').walk, { sheet: 0, row: 7, frames: 4, rows: 9 });
+    assert.deepEqual(A.assetFor('tess').walk, { sheet: 2, row: 8, frames: 4, rows: 9 });
+    // Frame berganti selama bergerak dan berputar 0..3.
+    const frames = [0, 1, 2, 3, 4].map((i) => W.walkFrameAt(i * W.WALK_FRAME_MS, 0, true));
+    assert.deepEqual(frames, [0, 1, 2, 3, 0], 'frame jalan berputar tiap interval');
+    assert.equal(W.walkFrameAt(5000, 0, false), -1, 'diam tidak memakai frame jalan');
+    const walking = W.spriteChoice('rin', { moving: true, time: W.WALK_FRAME_MS, facing: 1 });
+    assert.equal(walking.kind, 'walk');
+    assert.equal(walking.sheet, 0); assert.equal(walking.row, 7);
+    assert.ok(walking.frame >= 0 && walking.frame < 4);
+    assert.equal(walking.flip, false, 'bergerak ke kanan tanpa flip');
+    const walkingLeft = W.spriteChoice('rin', { moving: true, time: W.WALK_FRAME_MS, facing: -1 });
+    assert.equal(walkingLeft.kind, 'walk');
+    assert.equal(walkingLeft.flip, true, 'bergerak ke kiri di-flip horizontal');
+    const idle = W.spriteChoice('rin', { moving: false, time: 99999, facing: 1 });
+    assert.equal(idle.kind, 'idle', 'diam/working memakai sprite idle');
+    assert.equal(idle.frame, -1);
+    assert.equal(W.spriteChoice('tidak-ada', { moving: true, time: 0 }), null);
+    // Segmentasi sheet: celah transparan memisahkan karakter, sheet dengan
+    // 8 frame per baris diambil tersebar menjadi 4, dasar kotak = kaki.
+    const w = 80, h = 20, data = new Uint8ClampedArray(w * h * 4);
+    const paint = (x0, x1, y0, y1) => {
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) data[(y * w + x) * 4 + 3] = 255;
+    };
+    for (let i = 0; i < 8; i++) paint(i * 10 + 2, i * 10 + 6, 3, 17);
+    const cells = W.segmentCells({ data, width: w, height: h }, 1, 4);
+    assert.equal(cells[0].length, 4, '8 frame terdeteksi diambil 4 tersebar');
+    assert.deepEqual(cells[0].map((c) => c.x), [2, 22, 42, 62]);
+    for (const c of cells[0]) assert.equal(c.y + c.h - 1, 17, 'dasar kotak isi tepat di kaki');
+    assert.equal(W.segmentCells(null, 9, 4), null);
+    // Renderer memakai frame jalan hanya saat bergerak dan kaki di lantai.
+    const officeJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'office.js'), 'utf8');
+    assert.match(officeJs, /spriteChoice\(agent\.id, \{ moving: p\.moving/);
+    assert.match(officeJs, /feetY = p\.y \+ 2/);
+    assert.match(officeJs, /assets\.walk\[choice\.sheet\]/);
   });
 }
 
