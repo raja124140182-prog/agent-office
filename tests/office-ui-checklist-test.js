@@ -2,7 +2,8 @@
 /**
  * Tes: (a) idle di meja bukan home, (b) rute lapor pekerja->kepala->kembali
  * dan kepala->Nova, (c) endpoint file memuat mtime + urutan terbaru,
- * (d) checklist Nova web/game + gerbang item belum diputuskan.
+ * (d) checklist Nova web/game + gerbang item belum diputuskan,
+ * (e) penampilan khas beda untuk 27 agen (LOOKS).
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -195,6 +196,33 @@ async function main() {
     assert.ok(p.checklistApprovedAt, 'waktu persetujuan checklist tercatat');
     const task = store.get().tasks.find((t) => t.projectId === res.id);
     assert.match(task.description, /Checklist disetujui/);
+  });
+  await test('(e) 27 agen punya penampilan khas yang beda-beda', async () => {
+    const { store } = makeStore();
+    const agents = store.get().agents;
+    const looks = Office._looks;
+    assert.ok(looks, 'LOOKS diekspos');
+    const combos = new Set();
+    for (const a of agents) {
+      const look = looks[a.id];
+      assert.ok(look, `${a.id} punya penampilan khas`);
+      for (const k of ['skin', 'hair', 'hairStyle', 'outfit', 'cloth', 'acc']) {
+        assert.ok(look[k], `${a.id}.${k} terisi`);
+      }
+      combos.add([look.skin, look.hair, look.hairStyle, look.outfit, look.cloth, look.acc].join('|'));
+    }
+    assert.equal(combos.size, 27, 'kombinasi penampilan semua agen berbeda');
+    // Aksesori khas sesuai peran
+    assert.equal(looks.nova.acc, 'tie');
+    assert.equal(looks.echo.acc, 'headset');
+    assert.equal(looks.kai.outfit, 'hoodie');
+    assert.equal(looks.sage.acc, 'glasses');
+    assert.equal(looks.pixel.acc, 'beret');
+    assert.equal(looks.bolt.outfit, 'vest');
+    assert.equal(looks.aegis.acc, 'badge');
+    assert.equal(looks.neo.acc, 'headphones');
+    assert.equal(looks.noa.acc, 'palette');
+    assert.equal(looks.tess.acc, 'controller');
   });
 }
 
