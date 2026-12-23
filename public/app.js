@@ -1389,8 +1389,15 @@
         const undecided = (proj?.plan?.checklist?.items || []).filter((i) => i.status === 'undecided');
         let acceptAssumptions = false;
         if (undecided.length) {
-          const lines = undecided.map((i) => `- ${i.label}: ${i.assumption}`).join('\n');
-          if (!confirm(`Checklist Nova: ${undecided.length} item belum diputuskan.\n\nSetujui asumsi berikut dan bagi tugas?\n${lines}\n\nBatal = jawab dulu lewat "Kirim masukan/revisi".`)) return;
+          // Konfirmasi dua langkah di halaman, bukan confirm() native:
+          // dialog native tidak bisa disetujui lewat kontrol browser Muse.
+          if (confirmBtn.dataset.armed !== '1') {
+            confirmBtn.dataset.armed = '1';
+            confirmBtn.textContent = 'Klik lagi untuk setujui asumsi & bagi tugas';
+            confirmBtn.title = undecided.map((i) => `- ${i.label}: ${i.assumption}`).join('\n');
+            setTimeout(() => { delete confirmBtn.dataset.armed; }, 15000);
+            return;
+          }
           acceptAssumptions = true;
         }
         confirmBtn.disabled = true;
