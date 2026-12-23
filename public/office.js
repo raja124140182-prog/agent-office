@@ -298,7 +298,7 @@
   let lastPortrait = null;
   function isNearWhite(data, i) {
     const r = data[i], g = data[i + 1], b = data[i + 2];
-    return r > 240 && g > 240 && b > 240 && Math.max(r, g, b) - Math.min(r, g, b) < 14;
+    return r > 232 && g > 232 && b > 232 && Math.max(r, g, b) - Math.min(r, g, b) < 18;
   }
   // Latar putih sprite -> transparan via flood fill dari tepi, pakaian
   // putih di dalam outline tidak ikut hilang; tepi terang di-feather.
@@ -324,13 +324,26 @@
         const x = p % w, y = (p / w) | 0;
         push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1);
       }
+      for (let pass = 0; pass < 2; pass++) {
+        const clear = [];
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+          const i = (y * w + x) * 4;
+          if (data[i + 3] === 0) continue;
+          const m = Math.min(data[i], data[i + 1], data[i + 2]);
+          if (m < 205) continue;
+          if (data[i - 1] === 0 || data[i + 7] === 0 || data[i - w * 4 + 3] === 0 || data[i + w * 4 + 3] === 0) {
+            clear.push(i);
+          }
+        }
+        for (const i of clear) data[i + 3] = 0;
+      }
       for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
         const i = (y * w + x) * 4;
         if (data[i + 3] === 0) continue;
         const m = Math.min(data[i], data[i + 1], data[i + 2]);
-        if (m < 215) continue;
+        if (m < 200) continue;
         if (data[i - 1] === 0 || data[i + 7] === 0 || data[i - w * 4 + 3] === 0 || data[i + w * 4 + 3] === 0) {
-          data[i + 3] = Math.round(255 * Math.max(0, (248 - m) / 33));
+          data[i + 3] = Math.round(255 * Math.max(0, (245 - m) / 45));
         }
       }
       g.putImageData(imageData, 0, 0);
