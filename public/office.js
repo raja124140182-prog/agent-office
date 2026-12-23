@@ -103,6 +103,32 @@
     return out.concat(LOUNGE_PROPS);
   }
   const ROOM_BY_DEPARTMENT = { brain: 'leadership', engineering: 'engineering', research: 'research', design: 'design', ops: 'ops', qa: 'qa', lounge: 'lounge' };
+  // Halaman ruangan per divisi: hanya ruangan aktif yang dirender,
+  // jadi render ringan dan detail tiap ruangan bisa lebih kaya.
+  const ROOMS = [
+    { id: 'all', label: 'Semua Ruangan' },
+    { id: 'leadership', label: 'Lantai Pimpinan' },
+    { id: 'engineering', label: 'Engineering' },
+    { id: 'research', label: 'Research' },
+    { id: 'design', label: 'Design' },
+    { id: 'ops', label: 'Operations' },
+    { id: 'qa', label: 'QA' },
+    { id: 'lounge', label: 'Lounge & Server' },
+  ];
+  let currentRoom = 'all';
+  function setRoom(room) {
+    currentRoom = ROOMS.some((r) => r.id === room) ? room : 'all';
+    return currentRoom;
+  }
+  function agentInRoom(agent, room) {
+    if (!agent || !room || room === 'all') return true;
+    if (room === 'leadership') return agent.isHead || agent.department === 'brain';
+    if (room === 'lounge') return false;
+    return ROOM_BY_DEPARTMENT[agent.department] === room && !agent.isHead;
+  }
+  function visibleAgents(agents, room) {
+    return (agents || []).filter((a) => agentInRoom(a, room || currentRoom));
+  }
   function deskOf(agent) {
     if (agent && DESKS[agent.id]) return { ...DESKS[agent.id] };
     if (agent && agent.desk) return { x: agent.desk.x, y: agent.desk.y };
@@ -620,8 +646,10 @@
       // Kedalaman: perabot dan agen digambar urut y, jadi agen bisa
       // berjalan di belakang atau di depan meja dengan benar.
       const items = [];
-      for (const prop of propsForAgents(state.agents || [])) items.push({ y: prop.y, prop });
-      for (const agent of state.agents || []) {
+      const roomAgents = visibleAgents(state.agents || [], currentRoom);
+      const roomProps = currentRoom === 'lounge' ? LOUNGE_PROPS : propsForAgents(roomAgents);
+      for (const prop of roomProps) items.push({ y: prop.y, prop });
+      for (const agent of roomAgents) {
         const p = drawPos.get(agent.id);
         if (p) items.push({ y: p.y, agent, p });
       }
@@ -634,9 +662,9 @@
     ctx.restore();
     ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
     const viewW = canvas.width / renderScale, viewH = canvas.height / renderScale;
-    rr(10, 10, 268, 26, 8, 'rgba(12,16,28,.72)', 'rgba(255,217,122,.4)');
+    rr(10, 10, 340, 26, 8, 'rgba(12,16,28,.72)', 'rgba(255,217,122,.4)');
     ctx.beginPath(); ctx.arc(22, 23, 4, 0, Math.PI * 2); ctx.fillStyle = '#ffd97a'; ctx.fill();
-    text('AGENT OFFICE HQ  •  Zoom: scroll  •  Pan: drag', 32, 27, '#f8fafc', 10);
+    text('AGENT OFFICE HQ  •  ' + ((ROOMS.find((r) => r.id === currentRoom) || {}).label || 'Semua Ruangan') + '  •  Zoom: scroll  •  Pan: drag', 32, 27, '#f8fafc', 10);
     rr(viewW - 130, 10, 120, 26, 8, 'rgba(12,16,28,.72)', 'rgba(255,217,122,.4)');
     text(`Skala ${Math.round(cam.z * 100)}%`, viewW - 70, 27, '#f8fafc', 10, 'center');
     text(new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }), viewW - 16, viewH - 14, '#f8fafc', 10, 'right', true);
@@ -662,7 +690,7 @@
     if (!state) return null;
     const pt = screenToWorld(screenPt);
     let found = null, best = 34 / cam.z;
-    for (const agent of state.agents || []) {
+    for (const agent of visibleAgents(state.agents || [], currentRoom)) {
       const p = drawPos.get(agent.id);
       if (!p) continue;
       const d = Math.hypot(p.x - pt.x, p.y - 40 - pt.y);
@@ -722,11 +750,12 @@
   function setReportHandler(fn) { onReport = typeof fn === 'function' ? fn : null; }
 
   const api = {
-    init, setState, setMode, setHD, setSkins, setReportHandler, drawPortrait,
+    init, setState, setMode, setHD, setSkins, setReportHandler, drawPortrait, setRoom, getRoom: () => currentRoom,
     fitToView: () => fitToView(),
     _route: { idleGoal, headOf, pathPoints, reportRoute, detectCompletions, goalFor, routes, deskOf },
     _popup: { POPUP_ROOMS, roomOfAgent, expressionFor, reviewSignature, detectReportEvents, shouldShowReport, createReportQueue, EMOTION_BADGES },
     _assets: { AGENT_ORDER, ASSET_FILES, DESKS, PROP_CELLS, LOUNGE_PROPS, propsForAgents, assetFor, deskOf },
+    _rooms: { ROOMS, agentInRoom, visibleAgents, setRoom, getRoom: () => currentRoom },
     _walk: { WALK_FRAME_MS, WALK_FRAMES, IDLE_FRAME_MS, IDLE_FRAMES, SPRITE_HEIGHT, walkFrameAt, idleFrameAt, spriteChoice, segmentCells },
   };
   if (typeof window !== 'undefined') window.Office = api;

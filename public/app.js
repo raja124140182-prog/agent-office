@@ -1149,6 +1149,10 @@
     $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
 
     // Pop-up laporan RPG: pemilih ruangan, klik untuk lanjut, tutup semua.
+    const roomSelect = $('#office-room');
+    if (roomSelect) roomSelect.addEventListener('change', (e) => {
+      if (window.Office && window.Office.setRoom) window.Office.setRoom(e.target.value);
+    });
     $('#report-popup-room').addEventListener('change', (e) => {
       ui.reportPopupRoom = e.target.value;
       applyReportPopupRoom();

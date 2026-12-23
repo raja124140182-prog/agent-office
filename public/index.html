@@ -34,6 +34,19 @@
         <h2>Kantor Virtual <span class="muted">/ ruangan per divisi • live</span></h2>
         <div class="head-actions">
           <div class="legend" id="legend"></div>
+          <label class="report-popup-picker" title="Halaman ruangan per divisi, hanya ruangan aktif yang dirender">
+            🏠 Ruangan
+            <select id="office-room">
+              <option value="all" selected>Semua Ruangan</option>
+              <option value="leadership">Lantai Pimpinan</option>
+              <option value="engineering">Engineering</option>
+              <option value="research">Research</option>
+              <option value="design">Design</option>
+              <option value="ops">Operations</option>
+              <option value="qa">QA</option>
+              <option value="lounge">Lounge &amp; Server</option>
+            </select>
+          </label>
           <label class="report-popup-picker" title="Pop-up laporan gaya game hanya untuk ruangan yang dipilih">
             💬 Pop-up laporan
             <select id="report-popup-room">
