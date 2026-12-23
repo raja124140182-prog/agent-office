@@ -28,10 +28,12 @@
     props: '/assets/props.webp',
     portraitOverrides: { aegis: '/assets/portrait-aegis.webp', kai: '/assets/portrait-kai.webp', bolt: '/assets/portrait-bolt.webp', pixel: '/assets/portrait-pixel.webp', echo: '/assets/portrait-echo.webp', nova: '/assets/portrait-nova.webp', sage: '/assets/portrait-sage.webp' },
     sprites: '/assets/sprites.webp',
+    headsWalk: '/assets/heads-walk.webp',
     portraits: ['/assets/portraits-1.webp', '/assets/portraits-2.webp', '/assets/portraits-3.webp'],
     walk: ['/assets/walk-1.webp', '/assets/walk-2.webp', '/assets/walk-3.webp'],
     idle: ['/assets/idle-1.webp', '/assets/idle-2.webp', '/assets/idle-3.webp'],
   };
+  const HEAD_ORDER = AGENT_ORDER.slice(0, 7);
   function assetFor(agentId) {
     const index = AGENT_ORDER.indexOf(agentId);
     if (index < 0) return null;
@@ -41,6 +43,7 @@
       portrait: { sheet: Math.floor(index / 9), col: (index % 9) % 3, row: Math.floor((index % 9) / 3), cols: 3, rows: 3 },
       walk: { sheet: Math.floor(index / 9), row: index % 9, frames: WALK_FRAMES, rows: 9 },
       idle: { sheet: Math.floor(index / 9), row: index % 9, frames: IDLE_FRAMES, rows: 9 },
+      headWalk: index < HEAD_ORDER.length ? { row: index, frames: WALK_FRAMES, rows: HEAD_ORDER.length } : null,
     };
   }
   // Frame jalan berganti tiap WALK_FRAME_MS selama bergerak; offset per
@@ -61,6 +64,9 @@
     if (!asset) return null;
     const o = opts || {};
     const frame = walkFrameAt(o.time, asset.index, !!o.moving);
+    if (asset.headWalk) {
+      return { kind: 'headWalk', index: asset.index, row: asset.headWalk.row, frame: frame >= 0 ? frame : 1, moving: !!o.moving, flip: o.facing < 0 };
+    }
     if (frame >= 0) {
       return { kind: 'walk', index: asset.index, sheet: asset.walk.sheet, row: asset.walk.row, frame, flip: o.facing < 0 };
     }
@@ -327,7 +333,7 @@
   const assets = {
     background: null, roomBackgrounds: {}, sprites: null, spriteCells: null,
     portraits: [null, null, null], walk: [null, null, null], walkCells: [null, null, null],
-    idle: [null, null, null], idleCells: [null, null, null], props: null, propCells: null, portraitOverrides: {},
+    idle: [null, null, null], idleCells: [null, null, null], headsWalk: null, headsWalkCells: null, props: null, propCells: null, portraitOverrides: {},
     loading: false,
   };
   let lastPortrait = null;
@@ -434,6 +440,11 @@
       assets.sprites = processed.canvas;
       assets.spriteCells = segmentCells(processed, 3, 9);
     });
+    load(ASSET_FILES.headsWalk, (img) => {
+      const processed = keyOutWhite(img);
+      assets.headsWalk = processed.canvas;
+      assets.headsWalkCells = segmentCells(processed, HEAD_ORDER.length, WALK_FRAMES); // audit pemetaan 7x4
+    });
     ASSET_FILES.walk.forEach((src, i) => load(src, (img) => {
       const processed = keyOutWhite(img);
       assets.walk[i] = processed.canvas;
@@ -517,7 +528,20 @@
     ctx.beginPath(); ctx.ellipse(p.x, p.y + 4, 24 * scale * shadowScale, 7 * scale * shadowScale, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(30,20,10,0.35)'; ctx.fill();
     let drawn = false;
-    if (asset && walking) {
+    const headCell = choice && choice.kind === 'headWalk' && assets.headsWalkCells
+      && assets.headsWalkCells[choice.row] && assets.headsWalkCells[choice.row][choice.frame];
+    if (asset && headCell && assets.headsWalk) {
+      // Sheet kepala dinormalisasi grid tetap 256x256: skala dan garis
+      // kaki tidak berubah antarframe, tidak membesar-mengecil.
+      const breathe = p.moving ? 1 : 1 + Math.sin(time / 900 + p.x * 0.03) * 0.012;
+      const drawH = height * breathe;
+      const width = drawH;
+      ctx.save(); ctx.translate(p.x, feetY);
+      if (choice.flip) ctx.scale(-1, 1);
+      ctx.drawImage(assets.headsWalk, choice.frame * 256, choice.row * 256, 256, 256, -width / 2, -drawH, width, drawH);
+      ctx.restore();
+      drawn = true;
+    } else if (asset && walking) {
       const cell = assets.walkCells[choice.sheet][choice.row][choice.frame];
       const width = height * (cell.w / cell.h);
       ctx.save(); ctx.translate(p.x, feetY);
@@ -813,9 +837,9 @@
     fitToView: () => fitToView(),
     _route: { idleGoal, headOf, pathPoints, reportRoute, detectCompletions, goalFor, routes, deskOf },
     _popup: { POPUP_ROOMS, roomOfAgent, expressionFor, reviewSignature, detectReportEvents, shouldShowReport, createReportQueue, EMOTION_BADGES },
-    _assets: { AGENT_ORDER, ASSET_FILES, DESKS, PROP_CELLS, LOUNGE_PROPS, propsForAgents, assetFor, deskOf },
+    _assets: { AGENT_ORDER, HEAD_ORDER, ASSET_FILES, DESKS, PROP_CELLS, LOUNGE_PROPS, propsForAgents, assetFor, deskOf },
     _rooms: { ROOMS, ROOM_LAYOUTS, ROOM_MEMBERS, agentInRoom, visibleAgents, setRoom, getRoom: () => currentRoom },
-    _walk: { WALK_FRAME_MS, WALK_FRAMES, IDLE_FRAME_MS, IDLE_FRAMES, SPRITE_HEIGHT, walkFrameAt, idleFrameAt, spriteChoice, segmentCells },
+    _walk: { HEAD_ORDER, WALK_FRAME_MS, WALK_FRAMES, IDLE_FRAME_MS, IDLE_FRAMES, SPRITE_HEIGHT, walkFrameAt, idleFrameAt, spriteChoice, segmentCells },
   };
   if (typeof window !== 'undefined') window.Office = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
