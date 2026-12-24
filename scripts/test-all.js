@@ -24,6 +24,7 @@ const tests = [
   { name: 'report-popup', cmd: process.execPath, args: ['tests/report-popup-test.js'] },
   { name: 'chat-timeout', cmd: process.execPath, args: ['tests/chat-timeout-test.js'] },
   { name: 'screenshot-tool', cmd: process.execPath, args: ['tests/screenshot-tool-test.js'] },
+  { name: 'evidence-gate', cmd: process.execPath, args: ['tests/evidence-gate-test.js'] },
 ];
 
 let failed = 0;

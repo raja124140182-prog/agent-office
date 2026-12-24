@@ -231,18 +231,22 @@ class AgentOfficeServer {
         if (!t) return;
         // Menjalankan ulang tugas arsip otomatis membukanya kembali.
         if (t.archivedAt) { t.archivedAt = null; t.archivedReason = null; }
-        if (['done', 'failed', 'review', 'escalated', 'waiting_quota'].includes(t.status)) {
+        if (['done', 'failed', 'review', 'escalated', 'waiting_quota', 'stopped_for_revision'].includes(t.status)) {
+          // Riwayat & bukti lama tetap tersimpan: revisi/jalankan ulang tidak menghapus steps/result.
+          t.history = [...(t.history || []), {
+            at: Date.now(), fromStatus: t.status, note: 'Dijalankan ulang',
+            result: String(t.result || '').slice(0, 4000),
+            steps: Array.isArray(t.steps) ? t.steps.slice(-20) : [],
+            review: t.review || null,
+          }].slice(-20);
           t.status = 'queued';
-          t.result = t.result || '';
           t.completedAt = null;
           t.review = null;
           t.reviewStartedAt = null;
           t.startedAt = null;
-          t.steps = [];
-          t.missingTools = [];
-          t.revisions = 0;
-          t.qaOffline = false;
           t.escalatedTo = null;
+          t.stoppedAt = null;
+          t.stopNote = null;
           t.resultTruncated = false;
           t.quotaRetryAt = null;
           t.quotaRetryCount = 0;
@@ -322,43 +326,23 @@ class AgentOfficeServer {
       return this.send(res, 200, { ok: true, total: items.length, items });
     }
 
+    if ((m = p.match(/^\/api\/task\/([^/]+)\/stop$/)) && method === 'POST') {
+      const body = await this.readBody(req);
+      const task = engine.stopTask(m[1], String(body?.note || 'Dihentikan untuk revisi'));
+      if (!task) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      this.sendState();
+      return this.send(res, 200, { ok: true, task: { id: task.id, projectId: task.projectId, status: task.status, history: (task.history || []).length } });
+    }
+
     if ((m = p.match(/^\/api\/task\/([^/]+)\/revise$/)) && method === 'POST') {
       const body = await this.readBody(req);
       const feedback = String(body.feedback || '').trim();
       if (!feedback) return this.send(res, 400, { ok: false, error: 'Catatan revisi wajib diisi.' });
-      let ok = false;
-      store.update((s) => {
-        const t = s.tasks.find((x) => x.id === m[1]);
-        if (!t) return;
-        t.status = 'queued';
-        if (t.archivedAt) { t.archivedAt = null; t.archivedReason = null; }
-        t.description = `${t.description || ''}\n\n[Permintaan revisi dari pengguna] ${feedback}`.trim();
-        t.result = '';
-        t.review = null;
-        t.completedAt = null;
-        t.reviewStartedAt = null;
-        t.startedAt = null;
-        t.steps = [];
-        t.missingTools = [];
-        t.revisions = 0;
-        t.resumeAfterRestart = false;
-        const a = s.agents.find((x) => x.id === t.assignedTo);
-        if (a) {
-          a.status = 'walking';
-          a.taskId = t.id;
-          a.thought = 'Mengerjakan revisi dari pengguna.';
-          a.target = { ...a.desk };
-        }
-        ok = true;
-      });
-      if (!ok) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
-      const taskTitle = store.get().tasks.find((x) => x.id === m[1])?.title || m[1];
-      const assignee = store.get().tasks.find((x) => x.id === m[1])?.assignedTo || 'nova';
-      store.activity(`Revisi diminta: "${taskTitle}"`, 'info', assignee);
-      try { engine.reopenDependents(m[1]); } catch (err) { console.error('[reopen]', err.message); }
-      engine.processTask(m[1]).catch(() => {});
+      // Revisi di tugas & proyek yang SAMA: steps/result lama dipertahankan, disalin ke history.
+      const revised = engine.reviseTask(m[1], feedback);
+      if (!revised) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
       this.sendState();
-      return this.send(res, 200, { ok: true });
+      return this.send(res, 200, { ok: true, task: { id: revised.id, projectId: revised.projectId, status: revised.status, steps: (revised.steps || []).length, history: (revised.history || []).length } });
     }
 
     if ((m = p.match(/^\/api\/task\/([^/]+)$/)) && method === 'DELETE') {

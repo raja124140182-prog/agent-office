@@ -177,6 +177,22 @@ async function main() {
     const agentsAfter = (await request('GET', '/api/state')).body.agents.map((a) => `${a.id}:${a.model}`).join('|');
     assert.equal(agentsAfter, agentsBefore, 'mapping model per agen tidak berubah');
 
+    // Jalur eskalasi: stop lalu revise di tugas & proyek yang sama, tanpa menghapus riwayat.
+    const stopped = await request('POST', `/api/task/${createdTask.id}/stop`, { note: 'Hentikan untuk revisi uji' });
+    assert.equal(stopped.status, 200, 'POST /api/task/:id/stop 200');
+    assert.equal(stopped.body.task.status, 'stopped_for_revision');
+    assert.equal(stopped.body.task.history, 1);
+    const revised = await request('POST', `/api/task/${createdTask.id}/revise`, { feedback: 'Perbaiki bukti uji' });
+    assert.equal(revised.status, 200, 'POST /api/task/:id/revise 200');
+    assert.equal(revised.body.task.id, createdTask.id, 'revisi tetap di tugas yang sama');
+    assert.equal(revised.body.task.history, 2, 'riwayat stop + revisi tersambung');
+    const stateRev = await request('GET', '/api/state');
+    const taskRev = stateRev.body.tasks.find((t) => t.id === createdTask.id);
+    assert.ok(taskRev, 'tugas tidak dihapus saat revisi');
+    assert.ok(Array.isArray(taskRev.history) && taskRev.history.length >= 2, 'riwayat lama tersimpan');
+    assert.ok(taskRev.history.some((h) => /Hentikan untuk revisi uji/.test(String(h.result || ''))), 'result lama tersambung di history (tidak dihapus)');
+    assert.match(String(taskRev.description || ''), /\[Revisi eskalasi\]/, 'catatan revisi tercatat di deskripsi');
+
     // Aset .webp dari public/assets harus disajikan dengan content-type image/webp.
     const assetsDir = path.join(ROOT, 'public', 'assets');
     const createdAssetsDir = !fs.existsSync(assetsDir);
