@@ -394,7 +394,7 @@ class AgentOfficeServer {
           'llmMaxRetries', 'llmRetryBaseMs', 'llmRetryMaxMs', 'llmMinIntervalMs',
           'llmMaxConcurrent', 'llmMaxConcurrentPerModel',
           'numThread', 'numGpu', 'numCtx', 'autoRun', 'allowRead', 'allowWrite',
-          'allowShell', 'allowNetwork', 'workHours', 'maxToolRounds', 'tickMs',
+          'allowShell', 'allowNetwork', 'screenshotAllowedPorts', 'workHours', 'maxToolRounds', 'tickMs',
           'autoArchive', 'autoArchiveFinalDays', 'autoArchiveMaxAgeDays',
           'imageProvider', 'imageLocalEnabled', 'imageTimeoutMs',
           'cloudflareApiToken', 'cloudflareAccountId',

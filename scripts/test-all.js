@@ -23,6 +23,7 @@ const tests = [
   { name: 'syntax-check-office', cmd: process.execPath, args: ['--check', 'public/office.js'] },
   { name: 'report-popup', cmd: process.execPath, args: ['tests/report-popup-test.js'] },
   { name: 'chat-timeout', cmd: process.execPath, args: ['tests/chat-timeout-test.js'] },
+  { name: 'screenshot-tool', cmd: process.execPath, args: ['tests/screenshot-tool-test.js'] },
 ];
 
 let failed = 0;

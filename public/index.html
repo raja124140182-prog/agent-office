@@ -344,6 +344,7 @@
           <label class="toggle"><input type="checkbox" id="set-write" /><span>Tulis file (write_file)</span></label>
           <label class="toggle danger"><input type="checkbox" id="set-shell" /><span>Jalankan perintah (run_command)</span></label>
           <p class="warn">⚠ Akses shell hanya untuk perintah yang Anda percaya. Perintah destruktif diblokir otomatis, tapi tetap gunakan dengan bijak.</p>
+          <p class="hint">Pembagian izin: hanya agen <b>Engineering</b> yang boleh menjalankan shell, menulis file, menjalankan server/tes, dan mengambil screenshot nyata lewat tool <b>screenshot_url</b> (browser headless gratis, hanya URL lokal port proyek, butuh allowWrite = true). QA bersifat read-only: hanya memeriksa file bukti, tidak menjalankan server sendiri.</p>
           <label class="toggle"><input type="checkbox" id="set-network" /><span>Akses internet (web_search, http_get)</span></label>
           <p class="warn">⚠ Agen bisa mencari &amp; mengambil data dari situs publik. Alamat lokal/privat (127.0.0.1, 192.168.*) tetap diblokir.</p>
           <button class="btn primary" id="save-perms">Simpan izin</button>
