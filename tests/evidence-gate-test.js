@@ -75,9 +75,11 @@ async function main() {
       const t = store.get().tasks.find((x) => x.id === task.id);
       assert.notEqual(t.status, 'done', 'placeholder-only TIDAK boleh DONE (status=' + t.status + ')');
       assert.equal(t.review.evidence.ok, false);
-      for (const want of ['contacts.db', 'read-back', 'screenshot_url', 'diff', 'placeholder']) {
+      // Screenshot lokal TIDAK wajib untuk tugas visual (kebijakan render luar). Tapi bukti nyata lain tetap wajib.
+      for (const want of ['contacts.db', 'read-back', 'diff', 'placeholder']) {
         assert.ok(t.review.evidence.missing.some((m) => m.includes(want)), `harus menolak karena ${want}: ${t.review.evidence.missing.join('; ')}`);
       }
+      assert.ok(!t.review.evidence.missing.some((m) => m.includes('screenshot_url')), 'screenshot lokal tidak boleh jadi blokir tugas visual: ' + t.review.evidence.missing.join('; '));
       assert.equal(engine.findPlaceholders(placeholderText).length >= 5, true, 'semua placeholder terdeteksi');
 
       // Jaring pengaman audit: tugas DONE lama dengan placeholder ditandai tanpa menghapus/mengubah status.
@@ -263,6 +265,77 @@ async function main() {
       assert.equal(revised.history.length, 2, 'riwayat lama tersambung');
       assert.match(revised.description, /\[Revisi eskalasi\]/);
       assert.equal(store.get().projects.filter((p) => p.title === task.title).length, 0);
+    } finally { cleanupIsolatedStore(dir); }
+  });
+
+  await test('tugas visual: file nyata + dimensi tanpa screenshot lokal lolos; klaim tanpa file tetap ditolak', async () => {
+    const { dir, store } = createIsolatedStore('ao-gate-visual-');
+    try {
+      store.update((s) => { s.settings.allowWrite = true; s.settings.allowShell = true; });
+      const tools = new Toolbox(store);
+      const llm = mockLlm(store, async () => JSON.stringify({ approved: true, note: 'QA setuju.' }));
+      const engine = new AgentEngine({ store, llm, tools });
+      engine.captureWorkspaceSnapshot('task-visual-proof');
+
+      // File gambar nyata (PNG minimal valid) + output tes
+      const png = Buffer.alloc(256);
+      png.write('\x89PNG\r\n\x1a\n', 0, 'binary');
+      png.write('IHDR', 12, 'ascii');
+      png.writeUInt32BE(64, 16);
+      png.writeUInt32BE(64, 20);
+      fs.mkdirSync(path.join(store.WORKSPACE, 'assets'), { recursive: true });
+      fs.writeFileSync(path.join(store.WORKSPACE, 'assets/logo.png'), png);
+      const testOut = await tools.execute('run_command', { command: 'node -e "console.log(\'ok\')"' }, { agentId: 'kai' });
+      assert.equal(testOut.ok, true, testOut.output);
+
+      const task = await engine.createTask({
+        title: 'Buat logo Studio Arunika',
+        description: 'Generate gambar logo dan simpan file PNG di workspace.',
+        department: 'design',
+        _bypassProjectIntake: true,
+        _skipAutoRun: true,
+      });
+      store.update((s) => {
+        const t = s.tasks.find((x) => x.id === task.id);
+        t.startedAt = Date.now() - 1000;
+        t.steps = [
+          { at: Date.now(), tool: 'generate_image', args: { prompt: 'logo studio arunika' }, ok: true, output: 'Gambar disimpan: assets/logo.png', file: { path: 'assets/logo.png', bytes: png.length, diff: 'baru (256 byte)', status: 'baru' } },
+          { at: Date.now(), tool: 'run_command', args: { command: 'node -e "console.log(\'ok\')"' }, ok: true, output: testOut.output },
+        ];
+        t.result = 'Logo dibuat.';
+      });
+
+      engine.attachEvidence(task.id);
+      const t = store.get().tasks.find((x) => x.id === task.id);
+      const ev = engine.verifyEvidence(t);
+      assert.equal(ev.ok, true, 'bukti visual tanpa screenshot lokal harus lolos: ' + ev.missing.join('; '));
+      assert.equal(ev.externalRenderPending, true, 'harus menunggu bukti render luar');
+      assert.equal(ev.missing.some((m) => m.includes('screenshot')), false);
+
+      await engine.reviewTask(task.id, 'pixel', t.result);
+      const done = store.get().tasks.find((x) => x.id === task.id);
+      assert.equal(done.status, 'done', 'tugas visual dengan file nyata tidak boleh ditolak hanya karena tanpa PNG lokal: ' + (done.review?.note || ''));
+      assert.match(done.review.note || '', /Menunggu bukti render luar/i);
+
+      // Klaim tanpa file tetap ditolak
+      const bad = await engine.createTask({
+        title: 'Buat ilustrasi produk',
+        description: 'Generate ilustrasi produk.',
+        department: 'design',
+        _bypassProjectIntake: true,
+        _skipAutoRun: true,
+      });
+      store.update((s) => {
+        const b = s.tasks.find((x) => x.id === bad.id);
+        b.result = 'Ilustrasi sudah dibuat. [path] [ukuran]';
+        b.steps = [{ at: Date.now(), tool: 'list_files', args: { path: '.' }, ok: true, output: 'workspace' }];
+      });
+      await engine.reviewTask(bad.id, 'pixel', 'Ilustrasi sudah dibuat. [path] [ukuran]');
+      const badAfter = store.get().tasks.find((x) => x.id === bad.id);
+      assert.notEqual(badAfter.status, 'done', 'klaim tanpa file tetap ditolak');
+      assert.equal(badAfter.review.evidence.ok, false);
+      assert.ok(badAfter.review.evidence.missing.some((m) => m.includes('file')), 'harus menolak karena file hilang: ' + badAfter.review.evidence.missing.join('; '));
+      engine.clearWorkspaceSnapshot('task-visual-proof');
     } finally { cleanupIsolatedStore(dir); }
   });
 

@@ -6,7 +6,9 @@
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
-    "start": "node server.js",
+    "start": "node scripts/start-server.js",
+    "start:foreground": "node server.js",
+    "stop": "node scripts/stop-server.js",
     "dev": "node --watch server.js",
     "check": "node --check server.js && node --check lib/store.js && node --check lib/ollama.js && node --check lib/tools.js && node --check lib/engine.js && node --check public/app.js && node --check public/office.js",
     "test:unit": "node tests/tool-report-test.js && node tests/bigdata-test.js",

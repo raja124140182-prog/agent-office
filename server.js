@@ -776,6 +776,7 @@ class AgentOfficeServer {
       console.log(`  Workspace: ${store.get().settings.workspace}`);
       console.log(`  Model: ${store.get().settings.model}`);
       console.log(`  PID: ${process.pid}`);
+      console.log(`  Stop: node scripts/stop-server.js (atau kirim SIGTERM ke PID)`);
       console.log('');
     });
 
