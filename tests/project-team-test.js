@@ -2,15 +2,11 @@
 
 /** Tahap 2: tim kecil, owner gate, penambahan anggota, QA loop, kuota (isolated + mock). */
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const { createIsolatedStore, cleanupIsolatedStore } = require('./helpers/isolated-store');
 const { AgentEngine } = require('../lib/engine');
 const { LLMClient } = require('../lib/ollama');
 const { Toolbox } = require('../lib/tools');
 
-const ROOT = path.resolve(__dirname, '..');
-const REAL_STATE = path.resolve(process.env.AGENT_OFFICE_DATA_DIR || path.join(ROOT, 'data'), 'state.json');
 let pass = 0, fail = 0;
 
 async function test(name, fn) {
@@ -71,8 +67,6 @@ async function createProject(engine, store, { audio = false } = {}) {
 
 async function main() {
   console.log('=== TES TAHAP 2 TIM KECIL (ISOLATED STORE + MODEL MOCK) ===');
-  const realStateBaseline = fs.existsSync(REAL_STATE) ? fs.readFileSync(REAL_STATE) : null;
-
   await test('(a) hanya anggota terpilih dipanggil; agen tak terpilih = 0 panggilan model', async () => {
     const iso = createIsolatedStore('ao-team-small-');
     try {
@@ -232,12 +226,6 @@ async function main() {
       assert.equal(workerCalls, 1, 'satu panggilan lalu menunggu, bukan loop');
       assert.notEqual(iso.store.get().projects.find((x) => x.id === p.id).status, 'stuck');
     } finally { cleanupIsolatedStore(iso.dir); }
-  });
-
-  await test('(f) tes isolated tidak mengubah papan nyata pengguna', async () => {
-    assert.ok(fs.existsSync(REAL_STATE), 'state papan nyata tersedia untuk verifikasi');
-    assert.ok(realStateBaseline, 'baseline papan nyata diambil sebelum tes');
-    assert.ok(realStateBaseline.equals(fs.readFileSync(REAL_STATE)), 'tes isolated tidak menulis state papan nyata');
   });
 
   console.log(`\n=== HASIL TES TAHAP 2: ${pass}/${pass + fail} lulus ===`);

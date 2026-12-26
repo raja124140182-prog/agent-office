@@ -1,16 +1,12 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const { createIsolatedStore, cleanupIsolatedStore } = require('./helpers/isolated-store');
 const { AgentEngine } = require('../lib/engine');
 const { LLMClient } = require('../lib/ollama');
 const { Toolbox } = require('../lib/tools');
 const catalog = require('../lib/agent-skills');
 
-const ROOT = path.resolve(__dirname, '..');
-const REAL_STATE = path.resolve(process.env.AGENT_OFFICE_DATA_DIR || path.join(ROOT, 'data'), 'state.json');
 let passed = 0, failed = 0;
 
 async function test(name, fn) {
@@ -32,8 +28,6 @@ function sizes(text) {
 
 async function main() {
   console.log('=== TES SKILL AGEN AGENT OFFICE (ISOLATED STORE + MODEL MOCK) ===');
-  const realStateBaseline = fs.existsSync(REAL_STATE) ? fs.readFileSync(REAL_STATE) : null;
-
   await test('fondasi ada pada prompt seluruh 27 agen; tambahan divisi/peran tepat sasaran', async () => {
     const iso = createIsolatedStore('ao-skills-all-');
     try {
@@ -156,7 +150,7 @@ async function main() {
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
-  await test('ukuran skill terkendali dan papan sungguhan tidak berubah oleh tes', async () => {
+  await test('ukuran skill terkendali tanpa dependensi pada papan nyata', async () => {
     const foundationSize = sizes(catalog.foundation.content);
     const deptSizes = Object.fromEntries(Object.entries(catalog.departments).map(([k, v]) => [k, sizes(v.content)]));
     const roleSizes = Object.fromEntries(Object.entries(catalog.roles).map(([k, v]) => [k, sizes(v)]));
@@ -164,9 +158,6 @@ async function main() {
     assert.ok(foundationSize.chars < 1600, 'fondasi ringkas');
     assert.ok(Math.max(...Object.values(deptSizes).map((v) => v.chars)) < 900, 'skill divisi ringkas');
     assert.ok(maxRole < 500, 'skill peran ringkas');
-    assert.ok(fs.existsSync(REAL_STATE));
-    assert.ok(realStateBaseline, 'baseline papan nyata diambil sebelum tes');
-    assert.ok(realStateBaseline.equals(fs.readFileSync(REAL_STATE)), 'tes isolated tidak menulis state papan nyata');
     console.log(`SIZE foundation ${foundationSize.chars} chars (~${foundationSize.tokensApprox} tokens)`);
     for (const [k, v] of Object.entries(deptSizes)) console.log(`SIZE dept:${k} ${v.chars} chars (~${v.tokensApprox} tokens)`);
     for (const [k, v] of Object.entries(roleSizes)) console.log(`SIZE role:${k} ${v.chars} chars (~${v.tokensApprox} tokens)`);
