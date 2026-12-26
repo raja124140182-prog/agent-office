@@ -27,6 +27,7 @@ const tests = [
   { name: 'chat-timeout', cmd: process.execPath, args: ['tests/chat-timeout-test.js'] },
   { name: 'screenshot-tool', cmd: process.execPath, args: ['tests/screenshot-tool-test.js'] },
   { name: 'evidence-gate', cmd: process.execPath, args: ['tests/evidence-gate-test.js'] },
+  { name: 'evidence-stage', cmd: process.execPath, args: ['tests/evidence-stage-test.js'] },
   { name: 'state-resilience', cmd: process.execPath, args: ['tests/state-resilience-test.js'] },
   { name: 'screenshot-cleanup', cmd: process.execPath, args: ['tests/screenshot-cleanup-test.js'] },
 ];

@@ -21,9 +21,30 @@ async function test(name, fn) {
   }
 }
 
-function startLocalPage() {
+function startLocalPage(dbPath) {
   return new Promise((resolve) => {
-    const srv = http.createServer((_req, res) => {
+    const srv = http.createServer((req, res) => {
+      if (req.method === 'POST' && req.url === '/api/contact') {
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', () => {
+          try {
+            const payload = JSON.parse(body || '{}');
+            const { DatabaseSync } = require('node:sqlite');
+            const db = new DatabaseSync(dbPath);
+            db.exec('CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT, message TEXT)');
+            const info = db.prepare('INSERT INTO contacts (name, email, message) VALUES (?, ?, ?)')
+              .run(String(payload.name || ''), String(payload.email || ''), String(payload.message || ''));
+            db.close();
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: true, id: Number(info.lastInsertRowid) }));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: err.message }));
+          }
+        });
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end('<!doctype html><html><body style="margin:0;background:#224466;color:#fff"><h1>Studio Arunika</h1><p>Bukti nyata halaman lokal.</p></body></html>');
     });
@@ -98,7 +119,7 @@ async function main() {
 
   await test('bukti nyata tersemat otomatis: file+diff, output tes verbatim, contacts.db+read-back, screenshot PNG', async () => {
     const { dir, store } = createIsolatedStore('ao-gate-proof-');
-    const { srv, port } = await startLocalPage();
+    const { srv, port } = await startLocalPage(path.join(store.WORKSPACE, 'contacts.db'));
     try {
       store.update((s) => {
         s.settings.allowWrite = true;
@@ -115,9 +136,16 @@ async function main() {
       assert.match(written.file.diff, /baru|add|\+/i, 'write_file mengembalikan ringkasan diff nyata');
 
       // contacts.db SQLite nyata + satu pesan tes yang dibaca kembali dengan SELECT.
-      const dbSetupCmd = 'sqlite3 contacts.db "CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP); INSERT INTO contacts (name, email, message) VALUES (\'tes-qa\',\'bukti@lokal.id\',\'Halo Studio Arunika\');"';
+      const dbSetupCmd = 'sqlite3 contacts.db "CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP);"';
       const dbSetup = await tools.execute('run_command', { command: dbSetupCmd }, { agentId: 'kai' });
       assert.equal(dbSetup.ok, true, dbSetup.output);
+
+      // POST nyata ke endpoint (bukti tahap backend: status + body).
+      const postCmd = `curl -s -X POST http://127.0.0.1:${port}/api/contact -H "Content-Type: application/json" -d "{\\"name\\":\\"tes-qa\\",\\"email\\":\\"bukti@lokal.id\\",\\"message\\":\\"Halo Studio Arunika\\"}" -w "\\nHTTP %{http_code}"`;
+      const posted = await tools.execute('run_command', { command: postCmd }, { agentId: 'kai' });
+      assert.equal(posted.ok, true, posted.output);
+      assert.match(posted.output, /"success":true/);
+      assert.match(posted.output, /HTTP 200/);
 
       const shot = await tools.execute('screenshot_url', {
         url: `http://127.0.0.1:${port}/`, path: 'screenshots/bukti.png', width: 800, height: 500, waitMs: 200,
@@ -142,6 +170,7 @@ async function main() {
         t.steps = [
           { at: Date.now(), tool: 'write_file', args: { path: 'server.js' }, ok: true, output: written.output, file: written.file },
           { at: Date.now(), tool: 'run_command', args: { command: dbSetupCmd }, ok: true, output: dbSetup.output },
+          { at: Date.now(), tool: 'run_command', args: { command: postCmd }, ok: true, output: posted.output },
           { at: Date.now(), tool: 'screenshot_url', args: { url: `http://127.0.0.1:${port}/`, path: 'screenshots/bukti.png' }, ok: true, output: shot.output, screenshot: shot.screenshot },
           { at: Date.now(), tool: 'run_command', args: { command: readbackCmd }, ok: true, output: readback.output },
         ];
@@ -156,13 +185,19 @@ async function main() {
       assert.match(t.result, /Halo Studio Arunika/);
       assert.match(t.result, /contacts\.db \| \d+ byte \| header SQLite=YA/);
       assert.match(t.result, /Isi read-back pesan tes dari DB/);
+      assert.match(t.result, /Bukti POST \(status \+ body respons\)/);
       assert.match(t.result, /!\[Bukti screenshot\]\(screenshots\/bukti\.png\)/, 'PNG tersemat agar bisa dibuka di UI');
       assert.equal(ev.screenshots.length, 1);
       assert.equal(ev.db.sqlite, true);
       assert.match(ev.db.readback, /Halo Studio Arunika/);
+      assert.equal(ev.db.readbackMatchesPost, true, 'read-back harus cocok dengan data POST');
+      assert.equal(ev.postProofs.length, 1, 'bukti POST terdeteksi');
+      assert.equal(ev.postProofs[0].status, '200');
+      assert.equal(ev.postProofs[0].bodyOk, true);
 
       const check = engine.verifyEvidence(t);
       assert.equal(check.ok, true, 'bukti wajib lengkap: ' + check.missing.join('; '));
+      assert.equal(check.stage, 'backend', 'tugas ini tahap backend');
       await engine.reviewTask(task.id, 'kai', t.result);
       const done = store.get().tasks.find((x) => x.id === task.id);
       assert.equal(done.status, 'done', 'dengan bukti lengkap boleh DONE: ' + done.review.note);
