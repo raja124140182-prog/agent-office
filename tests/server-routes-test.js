@@ -184,6 +184,23 @@ async function main() {
     const agentsAfter = (await request('GET', '/api/state')).body.agents.map((a) => `${a.id}:${a.model}`).join('|');
     assert.equal(agentsAfter, agentsBefore, 'mapping model per agen tidak berubah');
 
+    const unscopedChat = await request('POST', '/api/chat', { agentId: 'nova', message: 'scope required' });
+    assert.equal(unscopedChat.status, 400, 'chat tanpa scope deterministik ditolak');
+    const badConversation = await request('POST', '/api/chat', {
+      agentId: 'nova', message: 'scope mismatch', taskId: createdTask.id,
+      conversationId: 'task:arbitrary',
+    });
+    assert.equal(badConversation.status, 400, 'conversationId harus cocok dengan task tersimpan');
+    const badProject = await request('POST', '/api/chat', {
+      agentId: 'nova', message: 'project mismatch', taskId: createdTask.id,
+      projectId: 'project-arbitrary',
+    });
+    assert.equal(badProject.status, 400, 'projectId klien tidak boleh mengesampingkan relasi task');
+    const missingReconcileActor = await request('POST', '/api/project/tidak-ada/reconcile-spec', { decision: 'accept_current' });
+    assert.equal(missingReconcileActor.status, 400, 'rekonsiliasi tanpa aktor tercatat ditolak');
+    const missingPromotionActor = await request('POST', '/api/agent/neo/memory/no-memory/promote-global', {});
+    assert.equal(missingPromotionActor.status, 400, 'promosi memori global tanpa aktor tercatat ditolak');
+
     // Jalur eskalasi: stop lalu revise di tugas & proyek yang sama, tanpa menghapus riwayat.
     const stopped = await request('POST', `/api/task/${createdTask.id}/stop`, { note: 'Hentikan untuk revisi uji' });
     assert.equal(stopped.status, 200, 'POST /api/task/:id/stop 200');

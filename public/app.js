@@ -1956,7 +1956,7 @@
       input.value = '';
       const btn = e.target.querySelector('button');
       btn.disabled = true;
-      await API.post('/api/chat', { agentId: $('#chat-agent').value, message: text });
+      await API.post('/api/chat', { agentId: $('#chat-agent').value, message: text, scope: 'office', conversationId: 'office' });
       btn.disabled = false;
     });
 
@@ -1980,7 +1980,7 @@
       input.value = '';
       const btn = e.target.querySelector('button');
       btn.disabled = true;
-      await API.post('/api/chat', { agentId: $('#direct-agent').value, message: text });
+      await API.post('/api/chat', { agentId: $('#direct-agent').value, message: text, scope: 'office', conversationId: 'office' });
       btn.disabled = false;
     });
 

@@ -40,6 +40,12 @@ const tests = [
   { name: 'agent-skills', cmd: process.execPath, args: ['tests/agent-skills-test.js'] },
   { name: 'state-resilience', cmd: process.execPath, args: ['tests/state-resilience-test.js'] },
   { name: 'state-migration', cmd: process.execPath, args: ['tests/state-migration-test.js'] },
+  { name: 'message-scope', cmd: process.execPath, args: ['tests/message-scope-test.js'] },
+  { name: 'skill-scope', cmd: process.execPath, args: ['tests/skill-scope-test.js'] },
+  { name: 'memory-scope', cmd: process.execPath, args: ['tests/memory-scope-test.js'] },
+  { name: 'project-reconciliation', cmd: process.execPath, args: ['tests/project-reconciliation-test.js'] },
+  { name: 'run-lifecycle', cmd: process.execPath, args: ['tests/run-lifecycle-test.js'] },
+  { name: 'spec-restart', cmd: process.execPath, args: ['tests/spec-restart-test.js'] },
   { name: 'screenshot-cleanup', cmd: process.execPath, args: ['tests/screenshot-cleanup-test.js'] },
 ];
 

@@ -16,7 +16,7 @@ async function main() {
   fetch(BASE + '/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ agentId: 'mira', message: 'Halo, uji gerak sebentar.' }),
+    body: JSON.stringify({ agentId: 'mira', message: 'Halo, uji gerak sebentar.', scope: 'office', conversationId: 'office' }),
   }).catch(() => {});
 
   const samples = [];

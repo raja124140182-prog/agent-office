@@ -357,6 +357,26 @@ class AgentOfficeServer {
       }
     }
 
+    if ((m = p.match(/^\/api\/project\/([^/]+)\/reconcile-spec$/)) && method === 'POST') {
+      const body = await this.readBody(req);
+      try {
+        const project = engine.reconcileProjectSpec(m[1], body || {});
+        return this.send(res, 200, { ok: true, project });
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
+    if ((m = p.match(/^\/api\/agent\/([^/]+)\/memory\/([^/]+)\/promote-global$/)) && method === 'POST') {
+      const body = await this.readBody(req);
+      try {
+        const memory = engine.promoteMemoryToGlobal(m[1], m[2], String(body?.actor || '').trim());
+        return this.send(res, 200, { ok: true, memory });
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
     if ((m = p.match(/^\/api\/project\/([^/]+)\/team\/member$/)) && method === 'POST') {
       const body = await this.readBody(req);
       try {
@@ -586,8 +606,38 @@ class AgentOfficeServer {
       const body = await this.readBody(req);
       const text = String(body.message || '').trim();
       if (!text) return this.send(res, 400, { ok: false, error: 'Pesan kosong' });
+      const tasks = store.get().tasks || [];
+      const projects = store.get().projects || [];
+      let chatScope = null;
+      const requestedTaskId = String(body.taskId || '').trim();
+      const requestedProjectId = String(body.projectId || '').trim();
+      if (requestedTaskId) {
+        const task = tasks.find((item) => String(item.id) === requestedTaskId);
+        if (!task) return this.send(res, 400, { ok: false, error: 'taskId tidak valid.' });
+        const conversationId = `task:${task.id}`;
+        if (body.conversationId && body.conversationId !== conversationId) return this.send(res, 400, { ok: false, error: 'conversationId tidak cocok dengan taskId.' });
+        if (requestedProjectId && requestedProjectId !== String(task.projectId || '')) return this.send(res, 400, { ok: false, error: 'projectId tidak cocok dengan relasi task tersimpan.' });
+        chatScope = { scope: 'task', taskId: task.id, projectId: task.projectId || null, conversationId };
+      } else if (requestedProjectId) {
+        const project = projects.find((item) => String(item.id) === requestedProjectId);
+        if (!project) return this.send(res, 400, { ok: false, error: 'projectId tidak valid.' });
+        const conversationId = `project:${project.id}`;
+        if (body.conversationId && body.conversationId !== conversationId) return this.send(res, 400, { ok: false, error: 'conversationId tidak cocok dengan projectId.' });
+        chatScope = { scope: 'project', projectId: project.id, conversationId };
+      } else if (body.scope === 'meeting') {
+        const meetingId = String(body.meetingId || '');
+        if (!meetingId || store.get().meeting?.id !== meetingId) return this.send(res, 400, { ok: false, error: 'meetingId tidak valid.' });
+        const conversationId = `meeting:${meetingId}`;
+        if (body.conversationId && body.conversationId !== conversationId) return this.send(res, 400, { ok: false, error: 'conversationId tidak cocok dengan meetingId.' });
+        chatScope = { scope: 'meeting', meetingId, conversationId };
+      } else if (body.scope === 'office' || body.officeSummary === true) {
+        if (body.conversationId && body.conversationId !== 'office') return this.send(res, 400, { ok: false, error: 'conversationId office tidak cocok.' });
+        chatScope = { scope: 'office', conversationId: 'office', includeOfficeSummary: body.officeSummary === true };
+      } else {
+        return this.send(res, 400, { ok: false, error: 'Tentukan scope office, taskId, projectId, atau meetingId yang valid.' });
+      }
       try {
-        const reply = await engine.chatWithAgent(body.agentId || 'nova', text);
+        const reply = await engine.chatWithAgent(body.agentId || 'nova', text, chatScope);
         return this.send(res, 200, { ok: true, reply });
       } catch (err) {
         return this.send(res, 500, { ok: false, error: err.message });

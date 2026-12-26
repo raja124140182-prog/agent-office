@@ -142,6 +142,8 @@ async function main() {
     const r = await api('/api/chat', { method: 'POST', body: {
       agentId: 'nova',
       message: 'Sebutkan nama dan departemenmu dalam satu kalimat.',
+      scope: 'office',
+      conversationId: 'office',
     } });
     assert(r.ok === true, `chat gagal: ${r.error}`);
     assert((r.reply || '').length > 15, `balasan terlalu pendek: ${r.reply}`);

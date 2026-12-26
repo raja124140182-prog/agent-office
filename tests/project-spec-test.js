@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { buildCurrentSpec, createRevision } = require('../lib/project-spec');
+const { buildCurrentSpec, createRevision, hashCurrentSpec } = require('../lib/project-spec');
 
 function testMergeAndLedger() {
   const brief = 'Create a product. Support offline use. Deliver an exportable report.';
@@ -49,7 +49,42 @@ function testDomainAgnosticFixtures() {
   }
 }
 
+function testCanonicalHash() {
+  const left = {
+    version: 3,
+    updatedAt: 100,
+    requirements: [
+      { id: 'req-b', sourceIds: ['src-z', 'src-a'], acceptanceCriteria: ['z', 'a'], description: 'café' },
+      { id: 'req-a', sourceIds: ['src-c'], acceptanceCriteria: ['done'], description: '東京' },
+    ],
+    conflicts: [{ revisionId: 'rev-b', target: 'two' }, { revisionId: 'rev-a', target: 'one' }],
+    ledger: [{ id: 'rev-b', sequence: 2, operations: [{ id: 'op-z', index: 1 }, { id: 'op-a', index: 0 }] }],
+    revisionCount: 2,
+  };
+  const reordered = {
+    ...left,
+    updatedAt: 999,
+    requirements: [...left.requirements].reverse().map((item) => ({
+      ...item,
+      sourceIds: [...item.sourceIds].reverse(),
+      acceptanceCriteria: [...item.acceptanceCriteria].reverse(),
+    })),
+    conflicts: [...left.conflicts].reverse(),
+    ledger: [...left.ledger].reverse().map((entry) => ({ ...entry, operations: [...entry.operations].reverse() })),
+  };
+  assert.equal(hashCurrentSpec(left), hashCurrentSpec(reordered), 'key-set arrays and ID arrays canonicalize independent of insertion order');
+  assert.notEqual(hashCurrentSpec({ ...left, requirements: [{ id: 'req-a', description: 'changed' }] }), hashCurrentSpec(left));
+  const semanticA = { version: 1, steps: [{ text: 'first' }, { text: 'second' }] };
+  const semanticB = { version: 1, steps: [{ text: 'second' }, { text: 'first' }] };
+  assert.notEqual(hashCurrentSpec(semanticA), hashCurrentSpec(semanticB), 'semantic sequence order and explicit indices are hashed');
+  const spec = buildCurrentSpec('Hasil 😀 tetap UTF-8.', [createRevision(1, 'Add stable hash test.')], 2);
+  assert.match(spec.hash, /^[a-f0-9]{64}$/);
+  assert.equal(spec.hash, hashCurrentSpec({ ...spec, updatedAt: spec.updatedAt + 1234 }), 'updatedAt volatil dikecualikan');
+}
+
 testMergeAndLedger();
 testExplicitReplaceRemoveAndAmbiguity();
 testDomainAgnosticFixtures();
+testCanonicalHash();
 console.log('PASS project-spec: versioned merge, immutable revision ledger, conflicts, and cross-domain fixtures');
+console.log('Total: 4, Lulus: 4, Gagal: 0');
