@@ -70,6 +70,7 @@
     // Konfirmasi dua langkah proyek: id proyek yang tombolnya sudah "armed"
     // (klik pertama), supaya teks tombol tidak kembali normal saat re-render.
     confirmArmed: new Map(),
+    closeArmed: new Map(),
   };
 
   const DIV_FOLDERS = [
@@ -465,13 +466,23 @@
       const outcomeTag = p.outcome === 'partial_failed'
         ? ' <span class="status failed">ada tugas gagal</span>'
         : '';
+      const projectTasks = (ui.state.tasks || []).filter((t) => t.projectId === p.id && !t.archivedAt);
+      const hasActiveWork = projectTasks.some((t) => ['in_progress', 'review', 'assigned'].includes(t.status));
+      const isStuck = p.status === 'stuck' || (p.status === 'executing' && !hasActiveWork && projectTasks.some((t) => ['blocked','escalated','failed','waiting_quota','stopped_for_revision'].includes(t.status)));
+      const showExecute = ['executing', 'stuck'].includes(p.status) && (!hasActiveWork || p.status === 'stuck');
+      const showClose = !['closed', 'done'].includes(p.status);
+      const statusClass = status === 'done' ? 'done' : status === 'waiting_confirm' ? 'review' : status === 'planning' ? 'queued' : status === 'stuck' ? 'failed' : status === 'closed' ? 'blocked' : 'in_progress';
+      const statusLabel = status === 'stuck' ? 'stuck (macet)' : status;
       return `<div class="task" data-project-id="${esc(p.id)}">
         <div class="task-title">${esc(p.title || 'Proyek')}</div>
         <div class="task-meta">
-          <span class="status ${status === 'done' ? 'done' : status === 'waiting_confirm' ? 'review' : status === 'planning' ? 'queued' : 'in_progress'}">${status}</span>
+          <span class="status ${statusClass}">${statusLabel}</span>
           ${outcomeTag}
           <span>${taskCount} tugas divisi</span>
+          ${hasActiveWork ? '<span>&#9679; ada agen bekerja</span>' : ''}
         </div>
+        ${isStuck && p.stuckReason ? `<p class="tool-request"><b>Stuck:</b> ${esc(p.stuckReason)}</p>` : ''}
+        ${p.status === 'closed' ? `<p class="tool-request"><b>Proyek ditutup:</b> ${esc(p.closedReason || '-')} ${p.closedAt ? `<br><i>${new Date(p.closedAt).toLocaleString('id-ID')}</i>` : ''}</p>` : ''}
         ${planStr ? `
           <div class="doc-preview">
             <details style="margin-top:8px"><summary style="cursor:pointer">Lihat rencana</summary><pre class="doc-pre">${planPreview}${planStr.length > 700 ? '…' : ''}</pre></details>
@@ -500,6 +511,15 @@
             <button class="btn tiny primary project-confirm${armed ? ' armed' : ''}" data-id="${esc(p.id)}"${tip ? ` title="${esc(tip)}"` : ''}>${label}</button>
             <button class="btn tiny ghost project-feedback" data-id="${esc(p.id)}">Kirim masukan/revisi</button>
           </div>`; })() : ''}
+        ${(showExecute || showClose || ['executing','stuck'].includes(p.status)) ? (() => {
+          const armedClose = ui.closeArmed.get(p.id) === true;
+          return `
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+            ${showExecute ? `<button class="btn tiny primary project-execute" data-id="${esc(p.id)}" title="Execute proyek: jalankan tugas bermasalah/dependensi duluan di tempat (tanpa duplikat).">Execute</button>` : ''}
+            ${['executing','stuck'].includes(p.status) ? `<button class="btn tiny ghost project-stop" data-id="${esc(p.id)}" title="Hentikan tugas aktif proyek ini">Stop</button>` : ''}
+            ${showClose ? `<button class="btn tiny ghost danger-text project-close${armedClose ? ' armed' : ''}" data-id="${esc(p.id)}" title="Tutup proyek (konfirmasi 2 langkah, riwayat tidak dihapus).">${armedClose ? 'Klik lagi untuk tutup proyek' : 'Tutup proyek'}</button>` : ''}
+          </div>`;
+        })() : ''}
       </div>`;
     }).join('');
   }
@@ -577,8 +597,10 @@
             ${t.review ? `<p><b>QA (${esc(ui.state.agents.find((a) => a.id === t.review.reviewer)?.name || t.review.reviewer)}):</b> ${esc(t.review.note)}${t.review.qaOffline ? ' <i>(QA offline)</i>' : ''}</p>` : ''}
             ${t.result ? `<p><b>Hasil:</b><br>${renderRich(t.result)}</p>` : ''}
             ${t.status === 'done' && t.result ? `<button class=\"btn tiny result-view\" data-id=\"${t.id}\">Buka hasil lengkap</button>` : ''}
-            ${['failed', 'queued', 'blocked', 'escalated', 'waiting_quota'].includes(t.status) ? `<button class=\"btn tiny ghost retry\" data-id=\"${t.id}\">Jalankan ulang</button>` : ''}
-            ${t.status === 'waiting_quota' ? `<button class=\"btn tiny ghost cancel-quota-retry\" data-id=\"${t.id}\">Batalkan retry otomatis</button>` : ''}
+            ${['blocked', 'escalated', 'waiting_quota', 'failed', 'stopped_for_revision'].includes(t.status) ? `<button class="btn tiny primary task-execute" data-id="${t.id}" title="Execute: jalankan ulang tugas yang sama (riwayat tetap). Jika dependensi bermasalah, dependensi dijalankan duluan.">Execute</button>` : ''}
+            ${['in_progress', 'review', 'assigned', 'queued'].includes(t.status) ? `<button class="btn tiny ghost task-stop" data-id="${t.id}" title="Hentikan tugas ini">Stop</button>` : ''}
+            ${['failed', 'queued', 'blocked', 'escalated', 'waiting_quota'].includes(t.status) ? `<button class="btn tiny ghost retry" data-id="${t.id}">Jalankan ulang</button>` : ''}
+            ${t.status === 'waiting_quota' ? `<button class="btn tiny ghost cancel-quota-retry" data-id="${t.id}">Batalkan retry otomatis</button>` : ''}
             ${['done', 'failed', 'escalated'].includes(t.status) ? `<button class=\"btn tiny ghost revise\" data-id=\"${t.id}\">Revisi</button>` : ''}
             <button class="btn tiny ghost task-archive" data-id="${t.id}" title="Pindahkan ke arsip (tidak menghapus)">dY-, Arsipkan</button>
             <button class="btn tiny ghost task-delete" data-id="${t.id}">Hapus tugas</button>
@@ -1517,11 +1539,70 @@
         if (!r.ok) alert(r.error || 'Gagal mengirim masukan.');
         return;
       }
+      const execBtn = e.target.closest('.project-execute');
+      if (execBtn) {
+        e.preventDefault();
+        execBtn.disabled = true;
+        const r = await API.post('/api/project/' + execBtn.dataset.id + '/execute', {});
+        execBtn.disabled = false;
+        if (!r.ok) alert(r.error || 'Gagal execute proyek.');
+        return;
+      }
+      const stopBtn = e.target.closest('.project-stop');
+      if (stopBtn) {
+        e.preventDefault();
+        const r = await API.post('/api/project/' + stopBtn.dataset.id + '/stop', { note: 'Dihentikan dari UI' });
+        if (!r.ok) alert(r.error || 'Gagal stop proyek.');
+        return;
+      }
+      const closeBtn = e.target.closest('.project-close');
+      if (closeBtn) {
+        e.preventDefault();
+        const pid = closeBtn.dataset.id;
+        if (ui.closeArmed.get(pid) !== true) {
+          ui.closeArmed.set(pid, true);
+          closeBtn.classList.add('armed');
+          closeBtn.textContent = 'Klik lagi untuk tutup proyek';
+          setTimeout(() => {
+            ui.closeArmed.delete(pid);
+            const live = document.querySelector(`.project-close[data-id="${pid}"]`);
+            if (live) { live.classList.remove('armed'); live.textContent = 'Tutup proyek'; }
+          }, 15000);
+          return;
+        }
+        ui.closeArmed.delete(pid);
+        const reason = prompt('Alasan menutup proyek (riwayat tugas tidak dihapus):', 'Duplikat / sudah diterapkan / dibatalkan arahnya');
+        if (reason === null) return;
+        closeBtn.disabled = true;
+        const r = await API.post('/api/project/' + pid + '/close', { confirm: true, reason: String(reason || '').trim() });
+        closeBtn.disabled = false;
+        if (!r.ok) alert(r.error || 'Gagal menutup proyek.');
+        return;
+      }
     });
 
     $('#task-list').addEventListener('click', async (e) => {
       const view = e.target.closest('.result-view');
       if (view) { e.stopPropagation(); openResult(view.dataset.id); return; }
+
+      const execTask = e.target.closest('.task-execute');
+      if (execTask) {
+        e.stopPropagation();
+        execTask.disabled = true;
+        const r = await API.post(`/api/task/${execTask.dataset.id}/execute`, {});
+        execTask.disabled = false;
+        if (!r.ok) alert(r.error || 'Gagal execute tugas.');
+        else if (r.delegatedToDependency) alert(r.note || 'Dependensi dijalankan duluan.');
+        return;
+      }
+
+      const stopTaskBtn = e.target.closest('.task-stop');
+      if (stopTaskBtn) {
+        e.stopPropagation();
+        const r = await API.post(`/api/task/${stopTaskBtn.dataset.id}/stop`, { note: 'Dihentikan dari UI' });
+        if (!r.ok) alert(r.error || 'Gagal stop tugas.');
+        return;
+      }
 
       const retry = e.target.closest('.retry');
       if (retry) {

@@ -18,6 +18,7 @@ const tests = [
   { name: 'recovery-archive', cmd: process.execPath, args: ['tests/recovery-archive-test.js'] },
   { name: 'server-files-delete', cmd: process.execPath, args: ['tests/server-files-delete-test.js'] },
   { name: 'quota-wait-retry', cmd: process.execPath, args: ['tests/quota-wait-test.js'] },
+  { name: 'execute-stuck', cmd: process.execPath, args: ['tests/execute-stuck-test.js'] },
   { name: 'imagegen-provider', cmd: process.execPath, args: ['tests/imagegen-test.js'] },
   { name: 'office-ui-checklist', cmd: process.execPath, args: ['tests/office-ui-checklist-test.js'] },
   { name: 'syntax-check-office', cmd: process.execPath, args: ['--check', 'public/office.js'] },

@@ -152,6 +152,17 @@ class AgentOfficeServer {
       try { image = new ImageGen(store).describe(); } catch { image = null; }
       const state = store.get();
       const saveStatus = typeof store.getSaveStatus === 'function' ? store.getSaveStatus() : null;
+      const projectsByStatus = {};
+      for (const pr of (state.projects || [])) {
+        const k = String(pr?.status || 'unknown');
+        projectsByStatus[k] = (projectsByStatus[k] || 0) + 1;
+      }
+      const stuckProjects = (state.projects || [])
+        .filter((pr) => pr && pr.status === 'stuck')
+        .map((pr) => ({ id: pr.id, title: pr.title, stuckReason: String(pr.stuckReason || '').slice(0, 300) }));
+      const closedProjects = (state.projects || [])
+        .filter((pr) => pr && pr.status === 'closed')
+        .map((pr) => ({ id: pr.id, title: pr.title, closedReason: String(pr.closedReason || '').slice(0, 200) }));
       return this.send(res, 200, {
         ok: true,
         uptime: process.uptime(),
@@ -161,6 +172,11 @@ class AgentOfficeServer {
         agents: (state.agents || []).length,
         projects: (state.projects || []).length,
         tasks: (state.tasks || []).length,
+        projectsByStatus,
+        stuckProjects,
+        closedProjects,
+        maxConcurrentTasks: typeof engine.maxConcurrentTasks === 'function' ? engine.maxConcurrentTasks() : null,
+        imageLocalEnabled: state.settings?.imageLocalEnabled === true,
         saveError: saveStatus?.lastError || store._saveError || null,
         saveStatus,
         llmApiKeySet: !!String(state.settings?.llmApiKey || '').trim(),
@@ -340,6 +356,41 @@ class AgentOfficeServer {
       return this.send(res, 200, { ok: true, task: { id: task.id, projectId: task.projectId, status: task.status, history: (task.history || []).length } });
     }
 
+    if ((m = p.match(/^\/api\/task\/([^/]+)\/execute$/)) && method === 'POST') {
+      const body = await this.readBody(req);
+      const result = engine.executeTask(m[1], { note: String(body?.note || 'Execute manual dari UI') });
+      if (!result.ok && result.error === 'Tugas tidak ditemukan') return this.send(res, 404, result);
+      if (!result.ok) return this.send(res, 409, result);
+      this.sendState();
+      return this.send(res, 200, result);
+    }
+
+    if ((m = p.match(/^\/api\/project\/([^/]+)\/execute$/)) && method === 'POST') {
+      const result = engine.executeProject(m[1]);
+      if (!result.ok && result.error === 'Proyek tidak ditemukan') return this.send(res, 404, result);
+      if (!result.ok) return this.send(res, 409, result);
+      this.sendState();
+      return this.send(res, 200, result);
+    }
+
+    if ((m = p.match(/^\/api\/project\/([^/]+)\/stop$/)) && method === 'POST') {
+      const body = await this.readBody(req);
+      const result = engine.stopProject(m[1], String(body?.note || 'Dihentikan manual'));
+      if (!result.ok && result.error === 'Proyek tidak ditemukan') return this.send(res, 404, result);
+      this.sendState();
+      return this.send(res, 200, result);
+    }
+
+    if ((m = p.match(/^\/api\/project\/([^/]+)\/close$/)) && method === 'POST') {
+      const body = await this.readBody(req);
+      const result = engine.closeProject(m[1], String(body?.reason || ''), body?.confirm === true);
+      if (!result.ok && result.error === 'Proyek tidak ditemukan') return this.send(res, 404, result);
+      if (!result.ok && result.requiresConfirm) return this.send(res, 409, result);
+      if (!result.ok) return this.send(res, 400, result);
+      this.sendState();
+      return this.send(res, 200, result);
+    }
+
     if ((m = p.match(/^\/api\/task\/([^/]+)\/revise$/)) && method === 'POST') {
       const body = await this.readBody(req);
       const feedback = String(body.feedback || '').trim();
@@ -382,7 +433,7 @@ class AgentOfficeServer {
         const allowed = [
           'model', 'ollamaUrl', 'llmProvider', 'llmApiKey', 'fallbackModels',
           'llmMaxRetries', 'llmRetryBaseMs', 'llmRetryMaxMs', 'llmMinIntervalMs',
-          'llmMaxConcurrent', 'llmMaxConcurrentPerModel',
+          'llmMaxConcurrent', 'llmMaxConcurrentPerModel', 'maxConcurrentTasks',
           'numThread', 'numGpu', 'numCtx', 'autoRun', 'allowRead', 'allowWrite',
           'allowShell', 'allowNetwork', 'screenshotAllowedPorts', 'workHours', 'maxToolRounds', 'tickMs',
           'autoArchive', 'autoArchiveFinalDays', 'autoArchiveMaxAgeDays',
@@ -718,6 +769,7 @@ class AgentOfficeServer {
     store.load();
     this.attachEngineEvents();
     this.resumePendingTasks();
+    try { engine.markStuckProjects(); } catch (err) { console.error('[stuck]', err.message); }
 
     // Handler global: catat error, coba simpan state, lalu exit (jangan mati diam-diam)
     const fatal = (label, err) => {
@@ -759,6 +811,10 @@ class AgentOfficeServer {
         try { res.write(': heartbeat\n\n'); } catch { this.clients.delete(res); }
       }
     }, 25000);
+    this._stuckTimer = setInterval(() => {
+      try { engine.markStuckProjects(); } catch (err) { console.error('[stuck]', err.message); }
+    }, 30000);
+    this._stuckTimer.unref?.();
 
     this.server.on('error', (err) => {
       if (err && err.code === 'EADDRINUSE') {

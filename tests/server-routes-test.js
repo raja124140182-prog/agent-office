@@ -193,6 +193,37 @@ async function main() {
     assert.ok(taskRev.history.some((h) => /Hentikan untuk revisi uji/.test(String(h.result || ''))), 'result lama tersambung di history (tidak dihapus)');
     assert.match(String(taskRev.description || ''), /\[Revisi eskalasi\]/, 'catatan revisi tercatat di deskripsi');
 
+    // Rute Execute/Stop/Tutup proyek: id tidak ada -> 404 jelas (bukan crash 500).
+    const execMissing = await request('POST', '/api/task/tidak-ada/execute', {});
+    assert.equal(execMissing.status, 404, 'POST /api/task/:id/execute untuk task tidak ada harus 404');
+    const projExecMissing = await request('POST', '/api/project/tidak-ada/execute', {});
+    assert.equal(projExecMissing.status, 404, 'POST /api/project/:id/execute untuk proyek tidak ada harus 404');
+    const projStopMissing = await request('POST', '/api/project/tidak-ada/stop', {});
+    assert.equal(projStopMissing.status, 404, 'POST /api/project/:id/stop untuk proyek tidak ada harus 404');
+    const projCloseMissing = await request('POST', '/api/project/tidak-ada/close', { confirm: true, reason: 'x' });
+    assert.equal(projCloseMissing.status, 404, 'POST /api/project/:id/close untuk proyek tidak ada harus 404');
+
+    // /api/status memuat ringkasan status proyek + batas kerja bersamaan + kebijakan render lokal.
+    const statusStuck = await request('GET', '/api/status');
+    assert.equal(statusStuck.status, 200);
+    assert.equal(typeof statusStuck.body.projectsByStatus, 'object', 'status memuat ringkasan status proyek');
+    assert.ok(Array.isArray(statusStuck.body.stuckProjects), 'status memuat daftar proyek stuck');
+    assert.ok(Array.isArray(statusStuck.body.closedProjects), 'status memuat daftar proyek tertutup');
+    assert.equal(statusStuck.body.maxConcurrentTasks, 2, 'batas kerja bersamaan default 2');
+    assert.equal(statusStuck.body.imageLocalEnabled, false, 'render lokal tetap mati');
+    assert.equal(/apiKey|token|secret/i.test(JSON.stringify(statusStuck.body).replace(/llmApiKeySet|cloudflareApiTokenSet|cloudflareConfigured|pollinationsKeyless/g, '')), false, 'status tidak memuat secret');
+
+    // Batas kerja bersamaan dapat diatur (clamp 1-5) tanpa mengubah mapping model agen.
+    const setConc = await request('POST', '/api/settings', { maxConcurrentTasks: 1 });
+    assert.equal(setConc.status, 200, 'settings maxConcurrentTasks diterima');
+    const statusConc = await request('GET', '/api/status');
+    assert.equal(statusConc.body.maxConcurrentTasks, 1, 'maxConcurrentTasks tersimpan');
+    await request('POST', '/api/settings', { maxConcurrentTasks: 99 });
+    const statusConc2 = await request('GET', '/api/status');
+    assert.equal(statusConc2.body.maxConcurrentTasks, 2, 'nilai di luar 1-5 kembali ke default 2');
+    const agentsAfterConc = (await request('GET', '/api/state')).body.agents.map((a) => `${a.id}:${a.model}`).join('|');
+    assert.equal(agentsAfterConc, agentsBefore, 'mapping model per agen tetap tidak berubah');
+
     // Aset .webp dari public/assets harus disajikan dengan content-type image/webp.
     const assetsDir = path.join(ROOT, 'public', 'assets');
     const createdAssetsDir = !fs.existsSync(assetsDir);
