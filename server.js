@@ -150,15 +150,21 @@ class AgentOfficeServer {
       const llmStatus = await ollama.status();
       let image = null;
       try { image = new ImageGen(store).describe(); } catch { image = null; }
+      const state = store.get();
+      const saveStatus = typeof store.getSaveStatus === 'function' ? store.getSaveStatus() : null;
       return this.send(res, 200, {
         ok: true,
         uptime: process.uptime(),
+        pid: process.pid,
+        model: state.settings?.model,
+        provider: state.settings?.llmProvider || 'ollama',
+        agents: (state.agents || []).length,
+        projects: (state.projects || []).length,
+        tasks: (state.tasks || []).length,
+        saveError: saveStatus?.lastError || store._saveError || null,
+        saveStatus,
+        llmApiKeySet: !!String(state.settings?.llmApiKey || '').trim(),
         ollama: llmStatus,
-        model: store.get().settings.model,
-        provider: store.get().settings.llmProvider || 'ollama',
-        agents: store.get().agents.length,
-        tasks: store.get().tasks.length,
-        llmApiKeySet: !!String(store.get().settings.llmApiKey || '').trim(),
         image,
       });
     }
@@ -697,9 +703,39 @@ class AgentOfficeServer {
   }
 
   start() {
+    // Kunci instance tunggal per DATA_DIR (point 6)
+    try {
+      const lock = store.acquireLock();
+      console.log(`[lock] acquired: ${lock.path} (PID ${process.pid})`);
+    } catch (err) {
+      if (err && err.code === 'LOCK_HELD') {
+        console.error(`[lock] ${err.message}`);
+        process.exit(1);
+      }
+      throw err;
+    }
+
     store.load();
     this.attachEngineEvents();
     this.resumePendingTasks();
+
+    // Handler global: catat error, coba simpan state, lalu exit (jangan mati diam-diam)
+    const fatal = (label, err) => {
+      try {
+        console.error(`[FATAL] ${label}:`, err && (err.stack || err.message || err));
+      } catch { /* ignore */ }
+      try { store.saveNow({ forceRotate: false }); } catch { /* ignore */ }
+      try { store.releaseLock(); } catch { /* ignore */ }
+      process.exit(1);
+    };
+    process.on('uncaughtException', (err) => fatal('uncaughtException', err));
+    process.on('unhandledRejection', (reason) => {
+      // Jangan exit untuk rejection biasa; log + coba simpan agar state tidak hilang
+      try {
+        console.error('[unhandledRejection]', reason && (reason.stack || reason.message || reason));
+      } catch { /* ignore */ }
+      try { store.saveNow({ forceRotate: false }); } catch { /* ignore */ }
+    });
 
     this.server = http.createServer(async (req, res) => {
       try {
@@ -724,16 +760,33 @@ class AgentOfficeServer {
       }
     }, 25000);
 
+    this.server.on('error', (err) => {
+      if (err && err.code === 'EADDRINUSE') {
+        console.error(`[server] Port ${this.host}:${this.port} sudah dipakai (EADDRINUSE). Tutup proses yang memakai port ini atau set PORT berbeda.`);
+        try { store.releaseLock(); } catch { /* ignore */ }
+        process.exit(1);
+      }
+      console.error('[server] error:', err && (err.stack || err.message || err));
+    });
+
     this.server.listen(this.port, this.host, () => {
       console.log('');
       console.log('  Agent Office siap.');
       console.log(`  Buka: http://${this.host}:${this.port}`);
       console.log(`  Workspace: ${store.get().settings.workspace}`);
       console.log(`  Model: ${store.get().settings.model}`);
+      console.log(`  PID: ${process.pid}`);
       console.log('');
     });
 
-    process.on('SIGINT', () => { store.saveNow(); process.exit(0); });
+    const shutdown = (signal) => {
+      console.log(`[shutdown] ${signal}`);
+      try { store.saveNow({ forceRotate: false }); } catch { /* ignore */ }
+      try { store.releaseLock(); } catch { /* ignore */ }
+      process.exit(0);
+    };
+    process.on('SIGINT', () => shutdown('SIGINT'));
+    process.on('SIGTERM', () => shutdown('SIGTERM'));
 
     return this.server;
   }
