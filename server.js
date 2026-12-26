@@ -537,8 +537,39 @@ class AgentOfficeServer {
         return true;
       });
       if (!found) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      // Chat per tugas ikut dihapus saat tugas dihapus manual.
+      try { engine.deleteTaskChat(m[1]); } catch { /* abaikan */ }
       this.sendState();
       return this.send(res, 200, { ok: true });
+    }
+
+    // Chat per tugas: GET (hanya chat tugas ini) & DELETE (hapus manual; bukti DONE tetap).
+    if ((m = p.match(/^\/api\/task\/([^/]+)\/chat$/)) && method === 'GET') {
+      const t = store.get().tasks.find((x) => x.id === m[1]);
+      if (!t) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      const includeArchived = String(req.headers['x-include-archived'] || '') === '1';
+      const messages = engine.taskChat(m[1], { includeArchived });
+      return this.send(res, 200, { ok: true, taskId: m[1], messages, archivedAt: t.chatArchivedAt || null });
+    }
+
+    if ((m = p.match(/^\/api\/task\/([^/]+)\/chat$/)) && method === 'POST') {
+      const t = store.get().tasks.find((x) => x.id === m[1]);
+      if (!t) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      const body = await this.readBody(req);
+      const text = String(body.message || '').trim();
+      if (!text) return this.send(res, 400, { ok: false, error: 'Pesan kosong' });
+      const msg = engine.addTaskChatMessage(m[1], text, 'user', body.agentId || t.assignedTo || 'nova');
+      if (!msg) return this.send(res, 400, { ok: false, error: 'Gagal menyimpan pesan tugas' });
+      this.sendState();
+      return this.send(res, 200, { ok: true, taskId: m[1], message: msg });
+    }
+
+    if ((m = p.match(/^\/api\/task\/([^/]+)\/chat$/)) && method === 'DELETE') {
+      const t = store.get().tasks.find((x) => x.id === m[1]);
+      if (!t) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      const out = engine.deleteTaskChat(m[1]);
+      this.sendState();
+      return this.send(res, 200, { ok: true, removed: out.removed, taskId: m[1], result: String(t.result || '').length, steps: (t.steps || []).length });
     }
 
     if (p === '/api/chat' && method === 'POST') {

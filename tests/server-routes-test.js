@@ -200,6 +200,26 @@ async function main() {
     assert.ok(taskRev.history.some((h) => /Hentikan untuk revisi uji/.test(String(h.result || ''))), 'result lama tersambung di history (tidak dihapus)');
     assert.match(String(taskRev.description || ''), /\[Revisi eskalasi\]/, 'catatan revisi tercatat di deskripsi');
 
+    // Chat per tugas via API: POST pesan -> GET hanya tugas itu -> DELETE (bukti tugas tetap).
+    const chatPost = await request('POST', `/api/task/${createdTask.id}/chat`, { message: 'Diskusi khusus tugas ini' });
+    assert.equal(chatPost.status, 200, 'POST /api/task/:id/chat 200');
+    const chatGet = await request('GET', `/api/task/${createdTask.id}/chat`);
+    assert.equal(chatGet.status, 200, 'GET /api/task/:id/chat 200');
+    assert.ok(Array.isArray(chatGet.body.messages), 'respons chat memuat daftar pesan');
+    assert.ok(chatGet.body.messages.some((m) => /Diskusi khusus tugas ini/.test(String(m.text || ''))), 'pesan chat tugas tersimpan & terbaca');
+    assert.ok(chatGet.body.messages.every((m) => String(m.taskId || '') === String(createdTask.id)), 'chat hanya milik tugas ini (tidak bercampur)');
+    const chatMissing = await request('GET', '/api/task/tidak-ada/chat');
+    assert.equal(chatMissing.status, 404, 'GET chat tugas tidak ada -> 404');
+    const chatDel = await request('DELETE', `/api/task/${createdTask.id}/chat`);
+    assert.equal(chatDel.status, 200, 'DELETE /api/task/:id/chat 200');
+    assert.ok(chatDel.body.removed >= 1, 'jumlah pesan chat terhapus dilaporkan');
+    const chatGet2 = await request('GET', `/api/task/${createdTask.id}/chat`);
+    assert.equal(chatGet2.body.messages.length, 0, 'chat tugas kosong setelah dihapus manual');
+    const stateAfterChatDel = await request('GET', '/api/state');
+    const taskAfterChatDel = stateAfterChatDel.body.tasks.find((t) => t.id === createdTask.id);
+    assert.ok(taskAfterChatDel, 'tugas TIDAK ikut terhapus saat chat tugas dihapus');
+    assert.ok(Array.isArray(taskAfterChatDel.history) && taskAfterChatDel.history.length >= 2, 'riwayat inti tugas tetap utuh setelah chat dihapus');
+
     // Rute Execute/Stop/Tutup proyek: id tidak ada -> 404 jelas (bukan crash 500).
     const execMissing = await request('POST', '/api/task/tidak-ada/execute', {});
     assert.equal(execMissing.status, 404, 'POST /api/task/:id/execute untuk task tidak ada harus 404');

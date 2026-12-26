@@ -103,15 +103,27 @@ async function testEscalateAfterRevisionLimit() {
       return JSON.stringify({ final: 'Jawaban belum benar' });
     };
     const { engine } = makeEngine(store, llm);
+    // Batas aman revisi QA berulang: agen yang sama merevisi beberapa kali dulu,
+    // eskalasi hanya setelah batas aman tercapai (bukan setelah 1x tolak -> STUCK).
+    store.update((s) => { s.settings.qaMaxRevisions = 2; });
     const task = await engine.createTask({ title: 'Tugas Eskalasi', description: 'uji eskalasi', department: 'engineering', _bypassProjectIntake: true, _skipAutoRun: true });
+    const owner = task.assignedTo;
 
     await engine.processTask(task.id);
     let t = store.get().tasks.find((x) => x.id === task.id);
-    assert(t.status === 'queued', 'reject pertama -> queued, aktual=' + t.status);
+    assert(t.status === 'queued', 'reject pertama -> queued (revisi ke agen yang sama), aktual=' + t.status);
+    assert(t.assignedTo === owner, 'revisi kembali ke agen yang sama (assignedTo tidak berubah)');
+    assert(t.projectId === task.projectId, 'tidak membuat proyek/tugas baru');
 
     await engine.processTask(task.id);
     t = store.get().tasks.find((x) => x.id === task.id);
-    assert(t.status === 'escalated', 'setelah revisi habis harus escalated, aktual=' + t.status);
+    assert(t.status === 'queued', 'revisi kedua masih queued (belum langsung STUCK), aktual=' + t.status);
+    assert(t.assignedTo === owner, 'agen yang sama terus merevisi');
+    assert(t.revisions === 2, 'revisi tercatat 2x, aktual=' + t.revisions);
+
+    await engine.processTask(task.id);
+    t = store.get().tasks.find((x) => x.id === task.id);
+    assert(t.status === 'escalated', 'setelah batas aman revisi tercapai baru escalated, aktual=' + t.status);
     assert(t.review && t.review.approved === false, 'review harus ditolak');
     assert(/Eskalasi QA/.test(String(t.result || '')), 'hasil mencatat eskalasi QA');
     assert(t.escalatedTo, 'escalatedTo terisi (kepala divisi/Nova)');

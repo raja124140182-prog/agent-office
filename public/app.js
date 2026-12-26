@@ -571,6 +571,30 @@
     ui.currentDoc = null;
   }
 
+  /**
+   * Chat per tugas: diskusi, bukti, feedback QA, dan revisi milik tugas ini saja
+   * (disaring berdasarkan m.taskId, tidak bercampur dengan tugas lain).
+   */
+  function renderTaskChat(t) {
+    const all = (ui.state.messages || []).filter((m) => String(m.taskId || '') === String(t.id || ''));
+    if (!all.length) return '';
+    const archived = all.every((m) => m.archivedAt) || !!t.chatArchivedAt;
+    const shown = all.filter((m) => !m.archivedAt);
+    const list = shown.length ? shown : all.slice(-6);
+    const rows = list.map((m) => {
+      const who = m.from === 'user' ? 'Anda' : (ui.state.agents.find((a) => a.id === m.agentId)?.name || m.from || 'Sistem');
+      const tag = m.kind === 'task_feedback' ? ' <span class="round-tag">feedback QA</span>' : '';
+      return `<div class="bubble ${m.from === 'user' ? 'user' : 'agent'}"><span class="who">${tag}${esc(who)} • ${fmtTime(m.ts)}</span>${esc(String(m.text || '').slice(0, 1200))}</div>`;
+    }).join('');
+    return `<div class="task-chat" data-task-chat="${esc(t.id)}">
+      <div class="task-chat-head">
+        <b>Chat tugas ini</b> <span class="muted small">${all.length} pesan${archived ? ' • diarsipkan otomatis (tugas selesai)' : ''}</span>
+        <button class="btn tiny ghost task-chat-delete" data-id="${esc(t.id)}" title="Hapus chat tugas ini (bukti DONE & riwayat tugas tetap tersimpan)">Hapus chat</button>
+      </div>
+      <div class="chat-log task-chat-log">${rows}</div>
+    </div>`;
+  }
+
   function renderTasks() {
     const activeTasks = (ui.state.tasks || []).filter((t) => !t.archivedAt);
     const archivedCount = (ui.state.tasks || []).filter((t) => t.archivedAt).length;
@@ -627,6 +651,8 @@
             ${steps || ''}
             ${(t.missingTools || []).length ? `<p class=\"tool-request\"><b>Tool dibutuhkan (belum tersedia):</b><br>${t.missingTools.map((m) => `${esc(m.name)} - ${esc(m.reason)}`).join('<br>')}</p>` : ''}
             ${t.review ? `<p><b>QA (${esc(ui.state.agents.find((a) => a.id === t.review.reviewer)?.name || t.review.reviewer)}):</b> ${esc(t.review.note)}${t.review.qaOffline ? ' <i>(QA offline)</i>' : ''}</p>` : ''}
+            ${(t.qaMissing || []).length ? `<p class="tool-request"><b>Kekurangan persis dari QA:</b><br>${t.qaMissing.map((m) => `- ${esc(m)}`).join('<br>')}</p>` : ''}
+            ${renderTaskChat(t)}
             ${t.result ? `<p><b>Hasil:</b><br>${renderRich(t.result)}</p>` : ''}
             ${t.status === 'done' && t.result ? `<button class=\"btn tiny result-view\" data-id=\"${t.id}\">Buka hasil lengkap</button>` : ''}
             ${['blocked', 'escalated', 'waiting_quota', 'failed', 'stopped_for_revision'].includes(t.status) ? `<button class="btn tiny primary task-execute" data-id="${t.id}" title="Execute: jalankan ulang tugas yang sama (riwayat tetap). Jika dependensi bermasalah, dependensi dijalankan duluan.">Execute</button>` : ''}
@@ -913,7 +939,9 @@
     if (role) role.textContent = agent.role;
 
     const log = $('#' + kind + '-log');
-    const msgs = ui.state.messages.filter((m) => !m.agentId || m.agentId === agent.id || m.kind === 'system');
+    // Chat umum agen tidak menampilkan pesan milik tugas (chat tugas punya panelnya
+    // sendiri per tugas, jadi tidak bercampur dengan tugas lain).
+    const msgs = ui.state.messages.filter((m) => !m.taskId && (!m.agentId || m.agentId === agent.id || m.kind === 'system'));
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 90;
     // Riwayat dipangkas ke 200 pesan: jumlah bisa tetap sama walau ada pesan
     // baru, jadi signature WAJIB memuat id + waktu pesan terakhir.
@@ -1662,6 +1690,15 @@
         if (confirm('Hapus tugas ini beserta hasilnya?') !== true) return;
         await API.del(`/api/task/${del.dataset.id}`);
         ui.closedTasks.delete(del.dataset.id);
+        return;
+      }
+
+      const delChat = e.target.closest('.task-chat-delete');
+      if (delChat) {
+        e.stopPropagation();
+        if (confirm('Hapus chat tugas ini? Bukti DONE dan riwayat tugas tetap tersimpan.') !== true) return;
+        const r = await API.del(`/api/task/${delChat.dataset.id}/chat`);
+        if (!r.ok) alert(r.error || 'Gagal menghapus chat tugas.');
         return;
       }
 
