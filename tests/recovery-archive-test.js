@@ -18,6 +18,7 @@ const { createIsolatedStore, cleanupIsolatedStore } = require('./helpers/isolate
 const { AgentEngine } = require('../lib/engine');
 const { LLMClient } = require('../lib/ollama');
 const { Toolbox } = require('../lib/tools');
+const { mapFixtureCoverage } = require('./helpers/project-spec-fixture');
 
 function makeStore(prefix) {
   const { dir, store } = createIsolatedStore(prefix);
@@ -147,6 +148,7 @@ async function testTerminalProjectClosesWithFailureSummary() {
       description: 'proyek uji penutupan status besar kompleks',
       mode: 'project',
     });
+    mapFixtureCoverage(engine, store, res.id);
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
 
     const st = store.get();
@@ -227,6 +229,7 @@ async function testRetryEscalatedReopensDependents() {
     };
     const { engine } = makeEngine(store, llm);
     const res = await engine.createTask({ title: 'Proyek reopen', description: 'uji reopen dependen', mode: 'project' });
+    mapFixtureCoverage(engine, store, res.id);
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     engine.processTask = async () => {};
 
@@ -393,6 +396,7 @@ async function testFullPlanAndReportReadable() {
     assert.ok(String(p.planText).includes('Kriteria selesai'), 'rencana memuat kriteria selesai');
     assert.ok(String(p.planText).includes('Semua fitur jalan'), 'kriteria selesai utuh (tidak terpotong)');
 
+    mapFixtureCoverage(engine, store, res.id);
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const task = store.get().tasks.find((t) => t.title === 'Implementasi inti');
     store.update((s) => {

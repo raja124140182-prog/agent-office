@@ -55,7 +55,7 @@ function fullChecklist(excluded = []) {
   }));
 }
 
-/** Rencana kabur: ringkasan terlalu umum, tanpa divisi QA, tugas tanpa kriteria selesai. */
+/** Rencana kabur: ringkasan terlalu umum, tugas tanpa requirement mapping/kriteria selesai. */
 function vaguePlan() {
   return JSON.stringify({
     summary: 'Bikin web',
@@ -124,6 +124,7 @@ async function waitPlan(store, projectId, want) {
 
 async function main() {
   console.log('=== TES GERBANG QA RENCANA (ISOLATED) ===');
+  const realStateBaseline = fs.existsSync(REAL_STATE) ? fs.readFileSync(REAL_STATE) : null;
 
   await test('(a) rencana kabur ditolak QA dengan kekurangan persis per item checklist, tanpa tugas divisi', async () => {
     const iso = createIsolatedStore('ao-planqa-vague-');
@@ -150,7 +151,7 @@ async function main() {
       const reasons = shortfalls.map((s) => `${s.key}|${s.label}|${s.reason}`).join('\n');
       assert.match(reasons, /Tujuan kabur/i, 'menyebut tujuan kabur');
       assert.match(reasons, /kriteria selesai/i, 'menyebut tugas tanpa kriteria selesai');
-      assert.match(reasons, /divisi QA/i, 'menyebut tidak ada divisi QA');
+      assert.match(reasons, /requirement ID aktif/i, 'menyebut tugas yang belum dipetakan ke requirement');
       assert.match(reasons, /BELUM DIPUTUSKAN/i, 'menyebut item checklist yang belum diputuskan');
       assert.ok(shortfalls.some((s) => s.key === 'keamanan'), 'kekurangan memuat key item checklist (keamanan)');
       assert.ok(shortfalls.every((s) => s.label && s.reason), 'tiap kekurangan punya label + alasan');
@@ -187,7 +188,7 @@ async function main() {
       await waitPlan(store, res.id, (x) => !!x.planQa);
       await assert.rejects(
         () => engine.confirmProject(res.id, { confirm: true }),
-        /belum diputuskan|QA rencana|Aegis/,
+        /belum diputuskan|QA rencana|Aegis|requirement aktif yang belum tercakup/,
         'konfirmasi tanpa persetujuan asumsi harus ditolak'
       );
       assert.equal(store.get().tasks.length, 0, 'tidak ada tugas divisi saat rencana ditolak QA');
@@ -200,17 +201,46 @@ async function main() {
       });
       await assert.rejects(
         () => engine.confirmProject(res.id, { confirm: true }),
-        /QA rencana|Aegis/,
+        /QA rencana|Aegis|requirement aktif|Persetujuan asumsi/,
         'rencana yang ditolak QA tidak boleh melahirkan tugas divisi'
       );
       assert.equal(store.get().tasks.length, 0, 'tetap tanpa tugas divisi');
 
-      // Pengguna menyetujui asumsi secara eksplisit → tugas divisi boleh dibuat, tercatat approvedByUser.
-      const confirmed = await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
-      assert.equal(confirmed.status, 'executing');
-      assert.ok(confirmed.planQa && confirmed.planQa.approvedByUser === true, 'persetujuan pengguna tercatat');
-      assert.ok(store.get().tasks.length >= 1, 'tugas divisi dibuat setelah asumsi disetujui pengguna');
+      // Persetujuan asumsi tidak mengesahkan requirement aktif yang tidak dicakup.
+      await assert.rejects(
+        () => engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true }),
+        /requirement aktif yang belum tercakup|QA rencana|requirement aktif/i,
+        'asumsi tidak dapat menggantikan requirement aktif yang belum tercakup'
+      );
+      assert.equal(store.get().tasks.length, 0, 'requirement tidak tercakup tetap menahan delegasi');
       assert.equal(store.get().projects.length, 1, 'tetap satu proyek');
+    } finally { cleanupIsolatedStore(iso.dir); }
+  });
+
+  await test('(b2) konfirmasi stale terhadap currentSpec ditolak sebelum delegasi', async () => {
+    const iso = createIsolatedStore('ao-planqa-stale-');
+    try {
+      const store = iso.store;
+      const engine = makeEngine(store, async () => completePlan());
+      const res = await engine.createTask({ title: 'Fixture stale', description: 'Create a local utility and write a report.', mode: 'project' });
+      const planned = await waitPlan(store, res.id, (project) => !!project.planQa);
+      store.update((state) => {
+        const project = state.projects.find((item) => item.id === res.id);
+        project.currentSpecVersion += 1;
+        project.currentSpec = require('../lib/project-spec').buildCurrentSpec(project.originalBrief, project.revisions, project.currentSpecVersion);
+      });
+      await assert.rejects(
+        () => engine.confirmProject(res.id, { confirm: true, specVersion: planned.plan.specVersion, specHash: planned.plan.specHash }),
+        /rencana stale terhadap currentSpec/,
+        'rencana dari versi lama tidak boleh dikonfirmasi'
+      );
+      assert.equal(store.get().tasks.filter((task) => task.projectId === res.id).length, 0, 'tidak ada delegasi dari rencana stale');
+      const staleTask = await engine.createTask({
+        title: 'Stale fixture task', description: 'must not execute', department: 'engineering', projectId: res.id,
+        specVersion: planned.plan.specVersion, requirementIds: planned.plan.requirementIds, _bypassProjectIntake: true, _skipAutoRun: true,
+      });
+      await engine.processTask(staleTask.id);
+      assert.equal(store.get().tasks.find((task) => task.id === staleTask.id).status, 'stale', 'delegasi/task lama ditahan di processTask');
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
@@ -255,6 +285,8 @@ async function main() {
       assert.equal(confirmed.status, 'executing');
       const tasks = store.get().tasks.filter((t) => t.projectId === res.id);
       assert.equal(tasks.length, 3, 'tugas divisi dibuat (2 engineering + 1 qa)');
+      assert.ok(tasks.every((task) => task.specVersion === confirmed.currentSpecVersion), 'setiap task dibekali specVersion terkini');
+      assert.ok(tasks.every((task) => Array.isArray(task.requirementIds) && task.requirementIds.length), 'setiap task membawa requirement IDs');
       assert.equal(store.get().projects.length, 1, 'tetap satu proyek');
       for (const t of tasks) {
         assert.match(String(t.description || ''), /Checklist disetujui/, 'deskripsi memuat checklist disetujui');
@@ -443,24 +475,18 @@ async function main() {
       });
       const beforeConfirm = store.get().projects.find((x) => x.id === res.id);
       assert.ok(engine.auditFinalSpecification(beforeConfirm, beforeConfirm.plan).missing.length > 0, 'stored generic plan still fails revision audit: feedback=' + JSON.stringify(beforeConfirm.feedback) + ', summary=' + beforeConfirm.plan.summary + ', divs=' + JSON.stringify(beforeConfirm.plan.divisions));
-      await assert.rejects(() => engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true }), /revisi aktif yang belum tercakup/i);
+      await assert.rejects(() => engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true }), /requirement aktif yang belum tercakup/i);
       assert.equal(store.get().tasks.length, 0, 'confirm tetap terblokir walau acceptAssumptions');
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
-  await test('(f) papan nyata tidak berubah oleh tes ini: 0 tugas, proyek nyata tetap utuh', async () => {
+  await test('(f) tes isolated tidak mengubah papan nyata, apa pun status proyek pengguna', async () => {
     if (!fs.existsSync(REAL_STATE)) {
       console.log('        (SKIP) data/state.json belum ada');
       return;
     }
-    const state = JSON.parse(fs.readFileSync(REAL_STATE, 'utf8'));
-    // Tes ini memakai store sementara: papan nyata tidak boleh menerima proyek/tugas
-    // baru. Proyek nyata milik pengguna (mis. Kana Cafe) yang belum dikonfirmasi
-    // dipertahankan apa adanya (tidak dihapus, tidak di-confirm).
-    assert.equal((state.tasks || []).length, 0, 'papan nyata harus 0 tugas (tes tidak membuat tugas)');
-    const projects = Array.isArray(state.projects) ? state.projects : [];
-    const stray = projects.filter((p) => !(Array.isArray(p.taskIds) && p.taskIds.length === 0 && p.status === 'waiting_confirm'));
-    assert.deepEqual(stray.map((p) => `${p.id}:${p.status}`), [], 'tidak boleh ada proyek sisa dari tes (hanya proyek belum dikonfirmasi yang boleh ada)');
+    assert.ok(realStateBaseline, 'baseline papan nyata diambil sebelum tes isolated');
+    assert.ok(realStateBaseline.equals(fs.readFileSync(REAL_STATE)), 'byte papan nyata sama sebelum dan sesudah tes isolated');
   });
 
   console.log(`\n=== HASIL: ${pass}/${pass + fail} lulus ===`);

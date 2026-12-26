@@ -15,6 +15,7 @@ const path = require('node:path');
 const { StateStore } = require('../lib/store');
 const { LLMClient } = require('../lib/ollama');
 const { Toolbox } = require('../lib/tools');
+const { mapFixtureCoverage } = require('./helpers/project-spec-fixture');
 const { AgentEngine } = require('../lib/engine');
 const Office = require('../public/office.js');
 
@@ -159,21 +160,25 @@ async function main() {
     } finally { child.kill(); }
   });
 
-  await test('(d) checklist web pesan makanan: pertanyaan database/pembayaran/admin/hosting', async () => {
+  await test('(d) checklist domain-spesifik: area nonaktif punya alasan dan cabang tidak bocor', async () => {
     const { store } = makeStore();
     const engine = mockEngine(store);
     const res = await engine.createTask({ title: 'Web client pesan makanan', description: 'buatkan web untuk client bisa pesan makanan', mode: 'project' });
+    mapFixtureCoverage(engine, store, res.id);
     const p = store.get().projects.find((x) => x.id === res.id);
     assert.equal(p.plan.checklist.type, 'web');
     const keys = p.plan.checklist.items.map((i) => i.key);
     for (const k of ['data', 'pembayaran', 'admin', 'hosting', 'form']) assert.ok(keys.includes(k), `checklist memuat ${k}`);
-    const q = (p.plan.questions || []).join(' ').toLowerCase();
-    for (const w of ['database', 'pembayaran', 'admin', 'hosting']) assert.ok(q.includes(w), `pertanyaan memuat ${w}`);
+    for (const key of ['data', 'pembayaran', 'admin', 'hosting']) {
+      const item = p.plan.checklist.items.find((x) => x.key === key);
+      assert.ok(['included', 'excluded', 'not_applicable', 'undecided', 'assumed'].includes(item.status), `${key} punya status eksplisit`);
+      if (item.status === 'not_applicable') assert.ok(item.reason, `${key} not_applicable punya alasan`);
+    }
     assert.match(p.planText, /Checklist Nova/);
-    assert.match(p.planText, /BELUM DIPUTUSKAN/);
+    assert.match(p.planText, /TIDAK BERLAKU/);
   });
 
-  await test('(d) checklist game: pertanyaan engine/aset/save/platform', async () => {
+  await test('(d) checklist game: cabang game aktif tanpa pertanyaan stack yang tidak diminta', async () => {
     const { store } = makeStore();
     const engine = mockEngine(store);
     const res = await engine.createTask({ title: 'Game platformer pixel', description: 'buatkan game platformer lengkap dengan level dan boss', mode: 'project' });
@@ -181,14 +186,22 @@ async function main() {
     assert.equal(p.plan.checklist.type, 'game');
     const keys = p.plan.checklist.items.map((i) => i.key);
     for (const k of ['engine', 'aset-game', 'save', 'platform-rilis']) assert.ok(keys.includes(k), `checklist memuat ${k}`);
-    const q = (p.plan.questions || []).join(' ').toLowerCase();
-    for (const w of ['engine', 'aset', 'save', 'platform']) assert.ok(q.includes(w), `pertanyaan memuat ${w}`);
+    assert.ok(!keys.includes('pembayaran') && !keys.includes('form'), 'cabang web tidak bocor ke proyek game');
+    for (const key of ['engine', 'aset-game', 'save', 'platform-rilis']) {
+      const item = p.plan.checklist.items.find((x) => x.key === key);
+      assert.ok(item, `${key} tersedia untuk keputusan kondisional`);
+      if (item.status === 'not_applicable') assert.ok(item.reason, `${key} nonaktif disertai alasan`);
+    }
   });
 
   await test('(d) item belum diputuskan menghalangi tugas divisi; asumsi disetujui membuka', async () => {
     const { store } = makeStore();
     const engine = mockEngine(store);
     const res = await engine.createTask({ title: 'Web client pesan makanan', description: 'buatkan web untuk client bisa pesan makanan', mode: 'project' });
+    mapFixtureCoverage(engine, store, res.id);
+    const fixtureProject = store.get().projects.find((item) => item.id === res.id);
+    fixtureProject.plan.checklist.items[0].status = 'undecided';
+    fixtureProject.plan.checklist.items[0].assumption = 'Asumsi fixture untuk uji konfirmasi.';
     await assert.rejects(
       () => engine.confirmProject(res.id, { confirm: true }),
       /belum diputuskan/,

@@ -555,10 +555,12 @@
             : 'Konfirmasi &amp; bagi tugas';
           const tip = undecided.length ? undecided.map((i) => `- ${i.label}: ${i.assumption}`).join('\n') : '';
           return `
+          <p class="task-meta" style="margin:8px 0 0">Revisi hanya menyimpan versi rencana baru. Setelah versi ini disepakati, klik “Konfirmasi &amp; bagi tugas” untuk membuat tugas dari rencana; tugas berjalan otomatis atau masuk antrean sesuai setelan (gunakan Execute bila menunggu).</p>
           <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
             <button class="btn tiny primary project-confirm${armed ? ' armed' : ''}" data-id="${esc(p.id)}"${tip ? ` title="${esc(tip)}"` : ''}>${label}</button>
             <button class="btn tiny ghost project-feedback" data-id="${esc(p.id)}">Kirim masukan/revisi</button>
           </div>`; })() : ''}
+        ${['executing','stuck'].includes(p.status) && taskCount > 0 ? `<p class="task-meta" style="margin-top:8px">Rencana sudah disepakati dan ${taskCount} tugas sudah dibagikan. ${hasActiveWork ? 'Agen sedang mengerjakan.' : 'Tugas menunggu giliran atau ada yang perlu dilanjutkan lewat Execute.'}</p>` : ''}
         ${(showExecute || showClose || ['executing','stuck'].includes(p.status)) ? (() => {
           const armedClose = ui.closeArmed.get(p.id) === true;
           return `
@@ -722,7 +724,7 @@
         ).join('');
 
         const quotaEta = t.status === 'waiting_quota' && t.quotaRetryAt ? new Date(t.quotaRetryAt).toLocaleString('id-ID') : null;
-        const statusLabel = t.status === 'waiting_quota' ? 'menunggu kuota' : String(t.status || '').replace('_', ' ');
+        const statusLabel = t.status === 'waiting_quota' ? 'menunggu kuota' : t.status === 'stale' ? 'stale · menunggu spec terbaru' : String(t.status || '').replace('_', ' ');
         return `<div class="task ${ui.closedTasks.has(t.id) ? '' : 'open'}" data-id="${t.id}" style="--dept:${dep.color}">
           <div class="task-title">${esc(t.title)}</div>
           <div class="task-meta">
@@ -1649,7 +1651,7 @@
           const doc = window.ProjectPlanDocument?.fromState(latest, projectId);
           if (!doc) return;
           const when = doc.generatedAt ? new Date(doc.generatedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB' : 'waktu tidak tercatat';
-          openDocModal(`Rencana Proyek — ${doc.title} · v${doc.version} · ${doc.revisionCount} revisi · ${when}`, doc.text);
+          openDocModal(`Rencana lengkap — ${doc.title} · v${doc.version} · ${doc.historyCount} versi tersimpan · ${doc.revisionCount} revisi · ${when}`, doc.text);
         }
         else {
           const p = latest.projects.find((x) => x.id === projectId);
@@ -1694,7 +1696,12 @@
           ui.confirmArmed.delete(confirmBtn.dataset.id);
         }
         confirmBtn.disabled = true;
-        const r = await API.post('/api/project/' + confirmBtn.dataset.id + '/confirm', { confirm: true, acceptAssumptions });
+        const r = await API.post('/api/project/' + confirmBtn.dataset.id + '/confirm', {
+          confirm: true,
+          acceptAssumptions,
+          specVersion: Number(proj?.plan?.specVersion),
+          specHash: String(proj?.plan?.specHash || ''),
+        });
         if (!r.ok) alert(r.error || 'Gagal konfirmasi proyek.');
         return;
       }

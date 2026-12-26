@@ -32,6 +32,7 @@ function sizes(text) {
 
 async function main() {
   console.log('=== TES SKILL AGEN AGENT OFFICE (ISOLATED STORE + MODEL MOCK) ===');
+  const realStateBaseline = fs.existsSync(REAL_STATE) ? fs.readFileSync(REAL_STATE) : null;
 
   await test('fondasi ada pada prompt seluruh 27 agen; tambahan divisi/peran tepat sasaran', async () => {
     const iso = createIsolatedStore('ao-skills-all-');
@@ -164,13 +165,8 @@ async function main() {
     assert.ok(Math.max(...Object.values(deptSizes).map((v) => v.chars)) < 900, 'skill divisi ringkas');
     assert.ok(maxRole < 500, 'skill peran ringkas');
     assert.ok(fs.existsSync(REAL_STATE));
-    const state = JSON.parse(fs.readFileSync(REAL_STATE, 'utf8'));
-    // Tes memakai store sementara: papan nyata tidak boleh menerima tugas/proyek baru.
-    // Proyek nyata yang belum dikonfirmasi (mis. Kana Cafe) dipertahankan apa adanya.
-    assert.equal((state.tasks || []).length, 0, 'papan nyata harus 0 tugas');
-    const projects = Array.isArray(state.projects) ? state.projects : [];
-    const stray = projects.filter((p) => !(Array.isArray(p.taskIds) && p.taskIds.length === 0 && p.status === 'waiting_confirm'));
-    assert.deepEqual(stray.map((p) => `${p.id}:${p.status}`), [], 'tidak boleh ada proyek sisa dari tes');
+    assert.ok(realStateBaseline, 'baseline papan nyata diambil sebelum tes');
+    assert.ok(realStateBaseline.equals(fs.readFileSync(REAL_STATE)), 'tes isolated tidak menulis state papan nyata');
     console.log(`SIZE foundation ${foundationSize.chars} chars (~${foundationSize.tokensApprox} tokens)`);
     for (const [k, v] of Object.entries(deptSizes)) console.log(`SIZE dept:${k} ${v.chars} chars (~${v.tokensApprox} tokens)`);
     for (const [k, v] of Object.entries(roleSizes)) console.log(`SIZE role:${k} ${v.chars} chars (~${v.tokensApprox} tokens)`);

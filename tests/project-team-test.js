@@ -71,6 +71,7 @@ async function createProject(engine, store, { audio = false } = {}) {
 
 async function main() {
   console.log('=== TES TAHAP 2 TIM KECIL (ISOLATED STORE + MODEL MOCK) ===');
+  const realStateBaseline = fs.existsSync(REAL_STATE) ? fs.readFileSync(REAL_STATE) : null;
 
   await test('(a) hanya anggota terpilih dipanggil; agen tak terpilih = 0 panggilan model', async () => {
     const iso = createIsolatedStore('ao-team-small-');
@@ -233,13 +234,10 @@ async function main() {
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
-  await test('(f) papan nyata tetap 0 tugas; proyek nyata belum dikonfirmasi tidak disentuh', async () => {
+  await test('(f) tes isolated tidak mengubah papan nyata pengguna', async () => {
     assert.ok(fs.existsSync(REAL_STATE), 'state papan nyata tersedia untuk verifikasi');
-    const state = JSON.parse(fs.readFileSync(REAL_STATE, 'utf8'));
-    assert.equal((state.tasks || []).length, 0, 'papan nyata harus 0 tugas');
-    const projects = Array.isArray(state.projects) ? state.projects : [];
-    const stray = projects.filter((p) => !(Array.isArray(p.taskIds) && p.taskIds.length === 0 && p.status === 'waiting_confirm'));
-    assert.deepEqual(stray.map((p) => `${p.id}:${p.status}`), [], 'tes tidak boleh meninggalkan proyek yang sudah berjalan di papan nyata');
+    assert.ok(realStateBaseline, 'baseline papan nyata diambil sebelum tes');
+    assert.ok(realStateBaseline.equals(fs.readFileSync(REAL_STATE)), 'tes isolated tidak menulis state papan nyata');
   });
 
   console.log(`\n=== HASIL TES TAHAP 2: ${pass}/${pass + fail} lulus ===`);

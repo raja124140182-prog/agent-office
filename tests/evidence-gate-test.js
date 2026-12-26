@@ -7,6 +7,7 @@ const path = require('node:path');
 const { createIsolatedStore, cleanupIsolatedStore } = require('./helpers/isolated-store');
 const { Toolbox } = require('../lib/tools');
 const { AgentEngine } = require('../lib/engine');
+const { mapFixtureCoverage } = require('./helpers/project-spec-fixture');
 const { LLMClient } = require('../lib/ollama');
 
 let pass = 0, fail = 0;
@@ -236,6 +237,7 @@ async function main() {
         mode: 'project',
       });
       await waitForPlan(store, project.id);
+      mapFixtureCoverage(engine, store, project.id);
       await engine.confirmProject(project.id, { confirm: true, acceptAssumptions: true });
       const tasks = store.get().tasks.filter((t) => t.projectId === project.id);
       const prod = tasks.filter((t) => t.department === 'engineering');

@@ -124,6 +124,7 @@ const REVISI = [
 
 async function main() {
   console.log('=== TES REVISI RENCANA PROYEK (ISOLATED STORE + MODEL MOCK) ===');
+  const realStateBaseline = fs.existsSync(REAL_STATE) ? fs.readFileSync(REAL_STATE) : null;
 
   await test('(a) kirim revisi → tersimpan di kartu proyek, tanpa tugas divisi', async () => {
     const iso = createIsolatedStore('ao-revisi-simpan-');
@@ -184,6 +185,8 @@ async function main() {
       const after = await engine.confirmProject(res.id, { confirm: false, feedback: REVISI });
       assert.equal(after.plan.version, 2, 'rencana setelah revisi menjadi versi 2');
       assert.equal(after.plan.revisionCount, 1, 'rencana baru mencatat satu revisi masuk');
+      assert.equal(after.planHistory.length, 1, 'versi lama disimpan dalam histori');
+      assert.match(after.planHistory[0].planText, /Rencana Proyek:/, 'histori mempertahankan isi rencana awal lengkap');
       assert.equal(calls, 2, 'Nova menyusun ulang rencana sekali');
       assert.match(prompts[1], /MASUKAN\/KONFIRMASI USER SEBELUMNYA/, 'revisi diteruskan ke Nova di prompt');
       assert.ok(prompts[1].includes('idempotency key'), 'butir revisi ada di prompt Nova');
@@ -316,23 +319,13 @@ async function main() {
     assert.match(app, /QA rencana: LOLOS|QA rencana: DITOLAK/, 'kartu proyek menampilkan status QA rencana');
   });
 
-  await test('(f) papan nyata TIDAK dihapus: proyek Kana Cafe tetap ada, 0 tugas, status utuh', async () => {
+  await test('(f) tes isolated tidak mengubah papan nyata, apa pun status proyek pengguna', async () => {
     if (!fs.existsSync(REAL_STATE)) {
       console.log('        (SKIP) data/state.json belum ada');
       return;
     }
-    const state = JSON.parse(fs.readFileSync(REAL_STATE, 'utf8'));
-    const projects = Array.isArray(state.projects) ? state.projects : [];
-    const kana = projects.find((p) => String(p.title || '').includes('Kana'));
-    assert.ok(kana, 'proyek Kana Cafe TIDAK dihapus dari papan nyata');
-    assert.equal(kana.id, 'proj-my4kcgu4-2314', 'id proyek Kana Cafe tetap');
-    assert.equal(kana.status, 'waiting_confirm', 'proyek Kana Cafe TIDAK di-confirm (tetap waiting_confirm)');
-    assert.equal((state.tasks || []).length, 0, 'TIDAK ada tugas divisi dibuat di papan nyata');
-    assert.ok(Array.isArray(kana.feedback) && kana.feedback.length >= 1, 'revisi proyek Kana Cafe tetap tersimpan');
-    // Data inti tidak berubah.
-    assert.equal((state.agents || []).length, 27, '27 agen tetap utuh');
-    assert.ok((state.skills || []).length >= 12, 'skills tetap utuh');
-    assert.ok(state.settings && state.settings.model, 'mapping model tetap utuh');
+    assert.ok(realStateBaseline, 'baseline papan nyata diambil sebelum tes isolated');
+    assert.ok(realStateBaseline.equals(fs.readFileSync(REAL_STATE)), 'byte papan nyata sama sebelum dan sesudah tes isolated');
   });
 
   console.log(`\n=== HASIL TES REVISI: ${pass}/${pass + fail} lulus ===`);

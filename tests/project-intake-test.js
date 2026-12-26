@@ -9,6 +9,7 @@ const { StateStore } = require('../lib/store');
 const { LLMClient } = require('../lib/ollama');
 const { Toolbox } = require('../lib/tools');
 const { AgentEngine } = require('../lib/engine');
+const { mapFixtureCoverage } = require('./helpers/project-spec-fixture');
 
 async function test(name, fn) {
   try {
@@ -107,6 +108,7 @@ async function main() {
     assert.equal(project.plan.divisions.length, 2);
 
     // confirm
+    mapFixtureCoverage(engine, store, project.id);
     const confirmed = await engine.confirmProject(project.id, { confirm: true, acceptAssumptions: true });
     assert.equal(confirmed.status, 'executing');
     assert.ok((confirmed.taskIds || []).length >= 2);
@@ -171,6 +173,7 @@ async function main() {
     const tools = new Toolbox(store);
     const engine = new AgentEngine({ store, llm, tools });
     const res = await engine.createTask({ title: 'Proyek depends', description: 'proyek uji dependensi', mode: 'project' });
+    mapFixtureCoverage(engine, store, res.id, (tasks) => tasks.find((task) => task.title === 'Task A'));
     const confirmed = await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const st = store.get();
     const a = st.tasks.find((t) => t.title === 'Task A');
@@ -218,6 +221,7 @@ async function main() {
     const tools = new Toolbox(store);
     const engine = new AgentEngine({ store, llm, tools });
     const res = await engine.createTask({ title: 'Proyek dep fail', description: 'uji dep gagal', mode: 'project' });
+    mapFixtureCoverage(engine, store, res.id, (tasks) => tasks.find((task) => task.title === 'Task A'));
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const a = store.get().tasks.find((t)=>t.title==='Task A');
     store.update((s)=>{ const t=s.tasks.find((x)=>x.id===a.id); t.status='failed'; t.result='boom'; t.completedAt=Date.now(); });
@@ -265,6 +269,7 @@ async function main() {
     const engine = new AgentEngine({ store, llm, tools });
 
     const res = await engine.createTask({ title: 'Proyek delegasi', description: 'uji delegasi proyek', mode: 'project' });
+    mapFixtureCoverage(engine, store, res.id, (tasks) => tasks.find((task) => task.title === 'Task Utama'));
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const main = store.get().tasks.find((t)=>t.title==='Task Utama');
     assert.ok(main);
@@ -294,7 +299,7 @@ async function main() {
     assert.match(String(projDone.report||''), /subtask ok/);
   });
 
-  await test('feedback after executing is rejected and status unchanged', async () => {
+  await test('feedback after executing becomes a revision and replans same project', async () => {
     const { store } = makeStore();
     const llm = new LLMClient(store);
     llm.chat = async (messages) => {
@@ -307,17 +312,21 @@ async function main() {
     const tools = new Toolbox(store);
     const engine = new AgentEngine({ store, llm, tools });
     const res = await engine.createTask({ title: 'Proyek eksekusi', description: 'uji feedback executing', mode: 'project' });
+    mapFixtureCoverage(engine, store, res.id);
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const before = store.get().projects.find((p)=>p.id===res.id);
+    const taskBeforeRevision = store.get().tasks.find((task) => task.projectId === res.id);
     assert.equal(before.status, 'executing');
-    await assert.rejects(
-      () => engine.confirmProject(res.id, { confirm: false, feedback: 'ubah rencana' }),
-      /Feedback\/replan ditolak/
-    );
+    const revised = await engine.confirmProject(res.id, { confirm: false, feedback: 'ubah rencana' });
     const after = store.get().projects.find((p)=>p.id===res.id);
-    assert.equal(after.status, 'executing');
-    assert.deepEqual(after.feedback || [], []);
+    assert.equal(revised.id, res.id, 'revisi tetap pada proyek yang sama');
+    assert.equal(after.status, 'waiting_confirm');
+    assert.deepEqual(after.feedback || [], ['ubah rencana']);
+    assert.equal(after.revisions.length, 1);
     assert.equal((after.taskIds || []).length, (before.taskIds || []).length);
+    const preserved = store.get().tasks.find((task) => task.id === taskBeforeRevision.id);
+    assert.notEqual(preserved.status, 'stale', 'task yang masih memetakan requirement aktif dipertahankan');
+    assert.equal(preserved.specVersion, after.currentSpecVersion, 'task valid direbase ke versi spec baru');
   });
 }
 

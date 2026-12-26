@@ -391,6 +391,7 @@ textarea { resize: vertical; }
 .status.review { background: #7c3aed; }
 .status.done { background: #16a34a; }
 .status.blocked { background: #64748b; }
+.status.stale { background: #7c3aed; }
 .status.failed { background: #dc2626; }
 .status.escalated { background: #b45309; }
 .status.waiting_quota { background: #d97706; }

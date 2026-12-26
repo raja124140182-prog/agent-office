@@ -4,6 +4,7 @@ const fs = require('node:fs');
 
 const { createIsolatedStore, cleanupIsolatedStore } = require('./helpers/isolated-store');
 const { AgentEngine } = require('../lib/engine');
+const { mapFixtureCoverage } = require('./helpers/project-spec-fixture');
 const { LLMClient } = require('../lib/ollama');
 const { Toolbox } = require('../lib/tools');
 const { scanStaged } = require('../scripts/scan-staged-secrets');
@@ -165,6 +166,7 @@ async function testUnknownDependencyWarning() {
     assert(/TIDAK_ADA/.test(String(planProj.planText || '')), 'planText memuat peringatan dependensi tak dikenal');
     assert((planProj.warnings || []).some((w) => /TIDAK_ADA/.test(w)), 'project.warnings memuat peringatan saat perencanaan');
 
+    mapFixtureCoverage(engine, store, projectId);
     await engine.confirmProject(projectId, { confirm: true, acceptAssumptions: true });
 
     const p = store.get().projects.find((x) => x.id === projectId);
@@ -204,6 +206,7 @@ async function testSummaryNotDouble() {
       description: 'proyek uji ringkasan ganda besar kompleks',
       mode: 'project',
     });
+    mapFixtureCoverage(engine, store, res.id);
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const t = store.get().tasks.find((x) => x.title === 'Task A');
     store.update((s) => {
@@ -287,6 +290,7 @@ async function testHeadReviewOfDelegatedSubtask() {
     };
     const { engine } = makeEngine(store, llm);
     const res = await engine.createTask({ title: 'Proyek delegasi', description: 'proyek uji delegasi besar kompleks', mode: 'project' });
+    mapFixtureCoverage(engine, store, res.id);
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
 
     const main = store.get().tasks.find((x) => x.title === 'Task Utama');
