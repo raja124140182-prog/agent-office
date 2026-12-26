@@ -357,6 +357,16 @@ class AgentOfficeServer {
       }
     }
 
+    if ((m = p.match(/^\/api\/project\/([^/]+)\/team\/member$/)) && method === 'POST') {
+      const body = await this.readBody(req);
+      try {
+        const result = engine.addTeamMember(m[1], body || {});
+        return this.send(res, 200, result);
+      } catch (err) {
+        return this.send(res, 400, { ok: false, error: err.message });
+      }
+    }
+
     if ((m = p.match(/^\/api\/project\/([^/]+)$/)) && method === 'GET') {
       const project = (store.get().projects || []).find((x) => x.id === m[1]);
       if (!project) return this.send(res, 404, { ok: false, error: 'Proyek tidak ditemukan' });

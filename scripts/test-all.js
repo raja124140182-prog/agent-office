@@ -32,6 +32,7 @@ const tests = [
   { name: 'task-chat', cmd: process.execPath, args: ['tests/task-chat-test.js'] },
   { name: 'clean-board', cmd: process.execPath, args: ['tests/clean-board-test.js'] },
   { name: 'plan-qa-gate', cmd: process.execPath, args: ['tests/plan-qa-gate-test.js'] },
+  { name: 'project-team', cmd: process.execPath, args: ['tests/project-team-test.js'] },
   { name: 'state-resilience', cmd: process.execPath, args: ['tests/state-resilience-test.js'] },
   { name: 'screenshot-cleanup', cmd: process.execPath, args: ['tests/screenshot-cleanup-test.js'] },
 ];
