@@ -593,6 +593,7 @@ class AgentOfficeServer {
           'llmMaxConcurrent', 'llmMaxConcurrentPerModel', 'maxConcurrentTasks',
           'numThread', 'numGpu', 'numCtx', 'autoRun', 'allowRead', 'allowWrite',
           'allowShell', 'allowNetwork', 'screenshotAllowedPorts', 'workHours', 'maxToolRounds', 'tickMs',
+          'qaMaxRevisions',
           'autoArchive', 'autoArchiveFinalDays', 'autoArchiveMaxAgeDays',
           'imageProvider', 'imageLocalEnabled', 'imageTimeoutMs',
           'cloudflareApiToken', 'cloudflareAccountId',
@@ -624,6 +625,8 @@ class AgentOfficeServer {
         s.settings.llmRetryBaseMs = Math.max(250, Math.min(60000, Number(s.settings.llmRetryBaseMs) || 2000));
         s.settings.llmRetryMaxMs = Math.max(1000, Math.min(120000, Number(s.settings.llmRetryMaxMs) || 30000));
         s.settings.llmMinIntervalMs = Math.max(0, Math.min(10000, Number(s.settings.llmMinIntervalMs) || 0));
+        // Batas aman revisi QA berulang (setelah batas: keputusan pengguna, bukan loop/STUCK).
+        s.settings.qaMaxRevisions = Math.max(2, Math.min(20, Number(s.settings.qaMaxRevisions) || 8));
         // Generate gambar: provider luar default, jalur lokal hanya jika diaktifkan sadar.
         {
           const pref = String(s.settings.imageProvider || 'auto').trim().toLowerCase();

@@ -514,6 +514,8 @@
           ${hasActiveWork ? '<span>&#9679; ada agen bekerja</span>' : ''}
         </div>
         ${isStuck && p.stuckReason ? `<p class="tool-request"><b>Stuck:</b> ${esc(p.stuckReason)}</p>` : ''}
+        ${p.needsUserDecision === true && p.decisionReason ? `<p class="tool-request"><b>Butuh keputusan pengguna:</b> ${esc(p.decisionReason)}</p>` : ''}
+        ${p.planQa && p.planQa.approved === false ? `<p class="tool-request"><b>QA rencana (Aegis) menolak:</b> ${esc((p.planQa.shortfalls || []).map((s) => `${s.label}: ${s.reason}`).join(' | ').slice(0, 600))}</p>` : ''}
         ${p.status === 'closed' ? `<p class="tool-request"><b>Proyek ditutup:</b> ${esc(p.closedReason || '-')} ${p.closedAt ? `<br><i>${new Date(p.closedAt).toLocaleString('id-ID')}</i>` : ''}</p>` : ''}
         ${planStr ? `
           <div class="doc-preview">
@@ -647,6 +649,7 @@
           <div class="task-detail">
             ${t.description ? `<p>${esc(t.description)}</p>` : ''}
             ${t.blockedReason ? `<p class=\"tool-request\"><b>Blocked:</b> ${esc(t.blockedReason)}</p>` : ''}
+            ${t.needsUserDecision === true ? `<p class="tool-request"><b>Butuh keputusan pengguna:</b> ${esc(t.decisionReason || 'Batas otomatis tercapai — retry otomatis dihentikan (bukan loop, bukan STUCK). Pilih: Execute / Revisi / Tutup.')}</p>` : ''}
             ${t.status === 'waiting_quota' ? `<p class=\"tool-request\"><b>Menunggu kuota (429):</b> ${esc(t.quotaWaitReason || 'Semua model kena limit kuota.')}<br><b>Percobaan otomatis:</b> ${Number(t.quotaRetryCount || 0)}/6<br><b>Perkiraan retry berikutnya:</b> ${esc(quotaEta || 'menunggu jadwal')}<br><i>Tugas akan dilanjutkan otomatis dari tugas yang belum selesai (bukan mengulang proyek dari awal). Anda bisa membatalkan retry otomatis.</i></p>` : ''}
             ${steps || ''}
             ${(t.missingTools || []).length ? `<p class=\"tool-request\"><b>Tool dibutuhkan (belum tersedia):</b><br>${t.missingTools.map((m) => `${esc(m.name)} - ${esc(m.reason)}`).join('<br>')}</p>` : ''}
@@ -1010,6 +1013,7 @@
     set('#set-retry', s.llmMaxRetries ?? 3);
     set('#set-interval', s.llmMinIntervalMs ?? 300);
     set('#set-rounds', s.maxToolRounds);
+    set('#set-qa-max-revisions', s.qaMaxRevisions ?? 8);
     set('#set-tick', s.tickMs);
     check('#set-autorun', s.autoRun);
     check('#set-read', s.allowRead);
@@ -1988,6 +1992,7 @@
         allowShell: $('#set-shell').checked,
         allowNetwork: $('#set-network').checked,
         maxToolRounds: Number($('#set-rounds').value),
+        qaMaxRevisions: Number($('#set-qa-max-revisions')?.value) || 8,
         tickMs: Number($('#set-tick').value),
         autoArchive: $('#set-autoarchive') ? $('#set-autoarchive').checked : true,
         autoArchiveFinalDays: Number($('#set-archive-final-days')?.value) || 7,
