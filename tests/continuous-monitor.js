@@ -6,6 +6,7 @@ const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
+const { authHeaders } = require('../scripts/api-token.js');
 const LOG = path.join(ROOT, 'data', 'continuous-test.log');
 const STOP_FLAG = path.join(ROOT, 'data', 'STOP_TEST.flag');
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3100';
@@ -38,22 +39,29 @@ function testEnv() {
     AGENT_OFFICE_DATA_DIR: TEST_DATA,
     AGENT_OFFICE_WORKSPACE: TEST_WORKSPACE,
     AGENT_OFFICE_HOURLY_LOG: path.join(TEST_DATA, 'hourly-report.log'),
+    // Suite anak memakai token server tes, bukan token server nyata.
+    AGENT_OFFICE_API_TOKEN: process.env.AGENT_OFFICE_TEST_TOKEN || '',
   };
 }
 
 async function startTestServer() {
   fs.mkdirSync(TEST_DATA, { recursive: true });
   fs.mkdirSync(TEST_WORKSPACE, { recursive: true });
+  // Token uji khusus server tes (tidak menyentuh token server nyata).
+  if (!process.env.AGENT_OFFICE_TEST_TOKEN) {
+    process.env.AGENT_OFFICE_TEST_TOKEN = require('node:crypto').randomBytes(18).toString('hex');
+  }
+  const testToken = process.env.AGENT_OFFICE_TEST_TOKEN;
   // Selalu cek HTTP dulu: child bisa mati tanpa exitCode terUpdate.
   try {
-    const r = await fetch(TEST_BASE + '/api/status', { signal: AbortSignal.timeout(1000) });
+    const r = await fetch(TEST_BASE + '/api/status', { headers: { 'x-agent-office-token': testToken }, signal: AbortSignal.timeout(1000) });
     if (r.ok) return true;
   } catch { /* belum siap / mati */ }
   if (testServer && !testServer.killed) testServer.kill();
   testServer = null;
   testServer = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
-    env: { ...testEnv(), PORT: String(TEST_PORT), HOST: '127.0.0.1' },
+    env: { ...testEnv(), PORT: String(TEST_PORT), HOST: '127.0.0.1', AGENT_OFFICE_API_TOKEN: testToken },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
   });
@@ -61,7 +69,7 @@ async function startTestServer() {
   testServer.stderr.on('data', (d) => { err += String(d); });
   for (let i = 0; i < 80; i++) {
     try {
-      const r = await fetch(TEST_BASE + '/api/status', { signal: AbortSignal.timeout(1000) });
+      const r = await fetch(TEST_BASE + '/api/status', { headers: { 'x-agent-office-token': testToken }, signal: AbortSignal.timeout(1000) });
       if (r.ok) return true;
     } catch { /* belum siap */ }
     if (testServer.exitCode !== null) return false;
@@ -116,7 +124,7 @@ function runSuite(suite) {
 }
 
 async function api(p) {
-  const res = await fetch(BASE + p, { signal: AbortSignal.timeout(10000) });
+  const res = await fetch(BASE + p, { headers: authHeaders(), signal: AbortSignal.timeout(10000) });
   return res.json().catch(() => ({}));
 }
 

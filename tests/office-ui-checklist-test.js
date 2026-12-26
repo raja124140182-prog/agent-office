@@ -129,16 +129,21 @@ async function main() {
     // Panggil handler server langsung lewat HTTP lokal terisolasi.
     process.env.AGENT_OFFICE_DATA_DIR = path.join(root, 'data');
     const { spawn } = require('node:child_process');
+    const crypto = require('node:crypto');
+    const token = crypto.randomBytes(18).toString('hex');
     const port = 3199;
     const child = spawn(process.execPath, ['server.js'], {
       cwd: path.join(__dirname, '..'),
-      env: { ...process.env, PORT: String(port), AGENT_OFFICE_DATA_DIR: path.join(root, 'data'), AGENT_OFFICE_WORKSPACE: ws },
+      env: { ...process.env, PORT: String(port), AGENT_OFFICE_DATA_DIR: path.join(root, 'data'), AGENT_OFFICE_WORKSPACE: ws, AGENT_OFFICE_API_TOKEN: token },
       stdio: 'ignore',
     });
     try {
       let res = null;
       for (let i = 0; i < 50 && !res; i++) {
-        try { res = await (await fetch(`http://127.0.0.1:${port}/api/files?path=.`)).json(); } catch { await new Promise((r) => setTimeout(r, 200)); }
+        try {
+          const r = await fetch(`http://127.0.0.1:${port}/api/files?path=.`, { headers: { 'x-agent-office-token': token } });
+          res = await r.json();
+        } catch { await new Promise((r) => setTimeout(r, 200)); }
       }
       assert.ok(res && res.ok, 'endpoint /api/files merespons');
       const names = res.items.map((i) => i.name);

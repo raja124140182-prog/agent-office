@@ -1,10 +1,11 @@
 'use strict';
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3100';
+const { authHeaders } = require('../scripts/api-token.js');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function state() {
-  return (await fetch(BASE + '/api/state')).json();
+  return (await fetch(BASE + '/api/state', { headers: authHeaders() })).json();
 }
 
 async function main() {
@@ -14,7 +15,7 @@ async function main() {
 
   fetch(BASE + '/api/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ agentId: 'mira', message: 'Halo, uji gerak sebentar.' }),
   }).catch(() => {});
 

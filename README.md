@@ -98,8 +98,23 @@ Buka: `http://127.0.0.1:3100`
 Variabel lingkungan yang didukung:
 - `PORT` (default: `3100`)
 - `HOST` (default: `127.0.0.1`)
+- `AGENT_OFFICE_API_TOKEN` (token API; bila kosong, server membuat token acak dan menyimpannya di `settings.apiToken` pada state)
+- `AGENT_OFFICE_ALLOWED_HOSTS` (daftar hostname tambahan yang diizinkan pada header `Host`, dipisah koma/spasi)
 - `AGENT_OFFICE_DATA_DIR` (override direktori data/state)
 - `AGENT_OFFICE_WORKSPACE` (override direktori workspace)
+
+## Autentikasi API
+
+Semua endpoint `/api/*` — termasuk `GET /api/state`, `GET /api/status`, dan SSE `GET /api/events` — wajib token valid:
+
+- Tanpa token → `401`; token salah → `403`.
+- Token dikirim lewat header `x-agent-office-token` (wajib untuk mutasi `POST`/`DELETE`).
+- Untuk `GET`/`HEAD` (SSE `EventSource`, `<img>`, unduhan) token juga diterima lewat cookie sesi `ao_session` yang bersifat `HttpOnly` + `SameSite=Strict`.
+- `Origin`/`Referer` **bukan** bukti autentikasi: header itu bisa dipalsukan klien non-browser. Origin hanya dipakai sebagai pemeriksaan tambahan pada mutasi.
+- Header `Host` divalidasi: hanya `127.0.0.1`, `localhost`, `::1`, host bind, dan nama di `AGENT_OFFICE_ALLOWED_HOSTS` yang diterima; host asing ditolak `403` (menutup DNS rebinding).
+- **UI lokal tanpa input token manual**: saat halaman dibuka dari loopback, server menyuntikkan token ke halaman (`window.__AO_TOKEN`) dan memasang cookie sesi `HttpOnly; SameSite=Strict`. Token tidak pernah masuk URL, log, `/api/status`, maupun `/api/state`.
+- **HOST non-loopback**: bila `HOST` bukan loopback dan token belum terpasang, server menolak jalan dengan pesan jelas (API tidak boleh terbuka ke jaringan tanpa autentikasi).
+- Akses dari perangkat lain (HOST terbuka ke jaringan): UI akan meminta token sekali; token disimpan per-tab (`sessionStorage`) lalu ditukar menjadi cookie sesi lewat `GET /api/session`.
 
 ## Konfigurasi (UI Settings)
 
@@ -127,7 +142,7 @@ Tes berbasis Node (tanpa framework eksternal):
 npm run test:all
 ```
 
-Perintah di atas menjalankan seluruh tes aman (syntax check, hardening, intake proyek, tool-report, audit internal, rute server terisolasi, pemulihan & arsip). Semuanya memakai state sementara/mock sehingga tidak menyentuh `data/state.json` asli.
+Perintah di atas menjalankan seluruh tes aman (syntax check, hardening, intake proyek, tool-report, audit internal, rute server terisolasi, autentikasi API, pemulihan & arsip). Semuanya memakai state sementara/mock sehingga tidak menyentuh `data/state.json` asli.
 
 Tes individual:
 
@@ -136,6 +151,7 @@ node tests/tool-report-test.js
 node tests/bigdata-test.js
 node tests/recovery-archive-test.js
 node tests/server-routes-test.js
+node tests/api-auth-test.js
 ```
 
 Tes integrasi/gerak (`tests/smoke-test.js`, `tests/movement-test.js`) bergantung pada server & LLM dan dapat memodifikasi state. Jalankan **hanya pada instance/server uji terisolasi** (port/direktori data & workspace terpisah), jangan pada server utama/produksi lokal yang berisi data penting.
@@ -152,6 +168,7 @@ $env:AGENT_OFFICE_WORKSPACE="...\data\test-workspace"
 - **Izin tool bersifat opt-in**: aktifkan `shell`, `write`, dan `network` hanya jika diperlukan dan dipercaya.
 - **Sandbox workspace**: operasi file dibatasi ke direktori workspace yang dikonfigurasi.
 - **Data sensitif**: `data/state.json` dapat menyimpan kredensial/API key dan riwayat kerja. Jangan bagikan atau commit file ini.
+- **Token API**: jangan bagikan token (`settings.apiToken` / `AGENT_OFFICE_API_TOKEN`). Token tidak ditampilkan di log, `/api/status`, `/api/state`, atau pesan error. Untuk akses jaringan, set `AGENT_OFFICE_API_TOKEN` dan batasi `AGENT_OFFICE_ALLOWED_HOSTS`.
 - **Kualitas output bergantung LLM**: hasil, kepatuhan format, dan ketersediaan (rate limit/kuota) dipengaruhi provider/model yang digunakan.
 
 ## Lisensi

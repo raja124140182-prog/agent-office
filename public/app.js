@@ -71,6 +71,7 @@
     // (klik pertama), supaya teks tombol tidak kembali normal saat re-render.
     confirmArmed: new Map(),
     closeArmed: new Map(),
+    tokenPrompted: false,
   };
 
   const DIV_FOLDERS = [
@@ -83,14 +84,45 @@
   ];
 
   /* =============================== API Client ============================= */
+  // Token disuntik server ke halaman ini hanya untuk request loopback (window.__AO_TOKEN).
+  // Server juga memasang cookie HttpOnly SameSite=Strict untuk EventSource/<img>/unduhan.
+  const AO_TOKEN = () => {
+    if (typeof window.__AO_TOKEN === 'string' && window.__AO_TOKEN.trim()) return window.__AO_TOKEN.trim();
+    // Akses non-loopback (HOST dibuka ke jaringan): token diminta sekali, disimpan per-tab.
+    try { return String(sessionStorage.getItem('ao.apiToken') || '').trim(); } catch { return ''; }
+  };
+  const saveToken = (t) => {
+    try { sessionStorage.setItem('ao.apiToken', String(t || '').trim()); } catch { /* ignore */ }
+  };
+
   const API = {
-    async request(path, options = {}) {
+    async request(path, options = {}, _retry = false) {
+      const token = AO_TOKEN();
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      if (token) headers['x-agent-office-token'] = token;
       const res = await fetch(path, {
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         ...options,
+        headers,
         body: options.body ? JSON.stringify(options.body) : undefined,
       });
-      return res.json().catch(() => ({ ok: false, error: 'Respons tidak valid' }));
+      if (res.status === 401 && !_retry && !AO_TOKEN() && !ui.tokenPrompted) {
+        // Akses non-loopback (HOST dibuka ke jaringan): minta token sekali, lalu
+        // tukar dengan cookie HttpOnly SameSite=Strict lewat /api/session.
+        ui.tokenPrompted = true;
+        const input = window.prompt('Token API Agent Office diperlukan:');
+        const typed = String(input || '').trim();
+        if (typed) {
+          const ok = await fetch('/api/session', {
+            credentials: 'same-origin',
+            headers: { 'x-agent-office-token': typed },
+          }).then((r) => r.ok).catch(() => false);
+          if (ok) { saveToken(typed); return this.request(path, options, true); }
+        }
+      }
+      const data = await res.json().catch(() => ({ ok: false, error: 'Respons tidak valid' }));
+      if (!data || typeof data !== 'object') return { ok: false, error: 'Respons tidak valid' };
+      return data;
     },
     get(path) { return this.request(path); },
     post(path, body) { return this.request(path, { method: 'POST', body }); },
@@ -1009,6 +1041,8 @@
   }
 
   function connect() {
+    // Cookie HttpOnly SameSite=Strict (dipasang server saat halaman dibuka dari loopback)
+    // ikut terkirim otomatis oleh EventSource — token tidak pernah masuk URL.
     const es = new EventSource('/api/events');
     es.addEventListener('state', (e) => { try { setState(JSON.parse(e.data)); } catch { /* ignore */ } });
     es.addEventListener('tick', (e) => { try { patchAgents(JSON.parse(e.data).agents); } catch { /* ignore */ } });
@@ -2016,8 +2050,8 @@
   }, true);
 
   API.get('/api/state').then((s) => {
-    setState(s);
+    if (s && s.agents) setState(s);
     loadStatus();
     connect();
-  });
+  }).catch(() => { /* token belum ada / server mati: biarkan UI menampilkan status kosong */ });
 })();

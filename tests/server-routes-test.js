@@ -12,24 +12,30 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const PORT = 3197 + Math.floor(Math.random() * 200);
+// Token diacak saat runtime (tidak ada kredensial di source).
+const TOKEN = crypto.randomBytes(18).toString('hex');
 
-function request(method, urlPath, body) {
+function request(method, urlPath, body, opts = {}) {
   return new Promise((resolve, reject) => {
     const data = body ? JSON.stringify(body) : null;
+    const headers = {
+      Origin: `http://127.0.0.1:${PORT}`,
+      Host: `127.0.0.1:${PORT}`,
+      ...(opts.noToken ? {} : { 'x-agent-office-token': TOKEN }),
+      ...(opts.headers || {}),
+      ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}),
+    };
     const req = http.request({
       host: '127.0.0.1',
       port: PORT,
       path: urlPath,
       method,
-      headers: {
-        Origin: `http://127.0.0.1:${PORT}`,
-        Host: `127.0.0.1:${PORT}`,
-        ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}),
-      },
+      headers,
     }, (res) => {
       let raw = '';
       const chunks = [];
@@ -85,6 +91,7 @@ async function main() {
       PORT: String(PORT),
       AGENT_OFFICE_DATA_DIR: dataDir,
       AGENT_OFFICE_WORKSPACE: workspace,
+      AGENT_OFFICE_API_TOKEN: TOKEN,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

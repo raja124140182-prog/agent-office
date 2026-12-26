@@ -11,10 +11,13 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
+const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const PORT = 3397 + Math.floor(Math.random() * 200);
+// Token diacak saat runtime (tidak ada kredensial di source).
+const TOKEN = crypto.randomBytes(18).toString('hex');
 
 function request(method, urlPath, body) {
   return new Promise((resolve, reject) => {
@@ -26,7 +29,8 @@ function request(method, urlPath, body) {
       method,
       headers: {
         Origin: `http://127.0.0.1:${PORT}`,
-        Host: `http://127.0.0.1:${PORT}`.replace('http://', ''),
+        Host: `127.0.0.1:${PORT}`,
+        'x-agent-office-token': TOKEN,
         ...(data ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } : {}),
       },
     }, (res) => {
@@ -74,7 +78,7 @@ async function main() {
 
   const child = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT), AGENT_OFFICE_DATA_DIR: dataDir, AGENT_OFFICE_WORKSPACE: workspace },
+    env: { ...process.env, PORT: String(PORT), AGENT_OFFICE_DATA_DIR: dataDir, AGENT_OFFICE_WORKSPACE: workspace, AGENT_OFFICE_API_TOKEN: TOKEN },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 

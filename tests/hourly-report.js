@@ -3,12 +3,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3100';
+const { authHeaders } = require('../scripts/api-token.js');
 const LOG = process.env.AGENT_OFFICE_HOURLY_LOG
   ? path.resolve(process.env.AGENT_OFFICE_HOURLY_LOG)
   : path.join(__dirname, '..', 'data', 'hourly-report.log');
 
 async function api(p) {
-  const res = await fetch(BASE + p, { signal: AbortSignal.timeout(10000) });
+  const res = await fetch(BASE + p, { headers: authHeaders(), signal: AbortSignal.timeout(10000) });
   return res.json().catch(() => ({ ok: false }));
 }
 

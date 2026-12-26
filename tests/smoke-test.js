@@ -1,13 +1,14 @@
 'use strict';
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:3100';
+const { authHeaders } = require('../scripts/api-token.js');
 const results = [];
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
 async function api(path, options) {
   const res = await fetch(BASE + path, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders(), ...((options || {}).headers || {}) },
     ...(options || {}),
     body: options?.body ? JSON.stringify(options.body) : undefined,
     signal: AbortSignal.timeout(150000),
@@ -97,7 +98,7 @@ async function main() {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     try {
-      const res = await fetch(BASE + '/api/events', { signal: controller.signal });
+      const res = await fetch(BASE + '/api/events', { headers: authHeaders(), signal: controller.signal });
       const reader = res.body.getReader();
       const { value } = await reader.read();
       const chunk = new TextDecoder().decode(value || new Uint8Array());
@@ -225,7 +226,7 @@ async function main() {
     await api('/api/meeting/end', { method: 'POST' });
     fetch(BASE + '/api/meeting', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ topic: 'Rapat yang akan dihentikan' }),
     }).catch(() => {});
     await sleep(400);

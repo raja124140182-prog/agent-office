@@ -15,6 +15,7 @@ const tests = [
   { name: 'tool-report', cmd: process.execPath, args: ['tests/tool-report-test.js'] },
   { name: 'audit-internal', cmd: process.execPath, args: ['tests/audit-internal-test.js'] },
   { name: 'server-routes', cmd: process.execPath, args: ['tests/server-routes-test.js'] },
+  { name: 'api-auth', cmd: process.execPath, args: ['tests/api-auth-test.js'] },
   { name: 'recovery-archive', cmd: process.execPath, args: ['tests/recovery-archive-test.js'] },
   { name: 'server-files-delete', cmd: process.execPath, args: ['tests/server-files-delete-test.js'] },
   { name: 'quota-wait-retry', cmd: process.execPath, args: ['tests/quota-wait-test.js'] },

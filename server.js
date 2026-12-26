@@ -3,6 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 const store = require('./lib/store');
 const engine = require('./lib/engine');
@@ -69,12 +70,157 @@ class AgentOfficeServer {
     });
   }
 
+  /* ------------------------- Auth & Host guards ------------------------- */
+  static normalizeHostname(raw) {
+    let h = String(raw || '').trim().toLowerCase();
+    if (!h) return '';
+    if (h.startsWith('[')) {
+      const end = h.indexOf(']');
+      return end > 0 ? h.slice(1, end) : '';
+    }
+    // "host:port" (satu titik dua) -> ambil host; IPv6 tanpa kurung dibiarkan utuh.
+    const first = h.indexOf(':');
+    if (first >= 0 && h.indexOf(':', first + 1) < 0) h = h.slice(0, first);
+    return h;
+  }
+
+  isLoopbackHostname(name) {
+    const h = AgentOfficeServer.normalizeHostname(name);
+    if (!h) return false;
+    if (h === 'localhost' || h === '::1') return true;
+    return /^127(?:\.\d{1,3}){3}$/.test(h);
+  }
+
+  isLoopbackBindHost() {
+    return this.isLoopbackHostname(this.host);
+  }
+
+  // Daftar Host yang boleh dipakai (menutup DNS rebinding).
+  allowedHostnames() {
+    const set = new Set(['127.0.0.1', 'localhost', '::1']);
+    const extra = String(process.env.AGENT_OFFICE_ALLOWED_HOSTS || '')
+      .split(/[,\s]+/)
+      .map((x) => AgentOfficeServer.normalizeHostname(x))
+      .filter(Boolean);
+    for (const h of extra) set.add(h);
+    const bind = AgentOfficeServer.normalizeHostname(this.host);
+    // Host bind spesifik (bukan wildcard) boleh dipakai sebagai Host header.
+    if (bind && bind !== '0.0.0.0' && bind !== '::' && bind !== '*') set.add(bind);
+    return set;
+  }
+
+  isAllowedHost(req) {
+    const name = AgentOfficeServer.normalizeHostname(req && req.headers ? req.headers.host : '');
+    if (!name) return false;
+    return this.allowedHostnames().has(name);
+  }
+
+  // Loopback dilihat dari alamat soket (bukan dari Origin/Referer yang bisa dipalsukan).
+  isLoopbackRequest(req) {
+    const raw = String((req && req.socket && req.socket.remoteAddress) || '').toLowerCase();
+    if (!raw) return false;
+    const addr = raw.startsWith('::ffff:') ? raw.slice(7) : raw;
+    return addr === '::1' || /^127(?:\.\d{1,3}){3}$/.test(addr);
+  }
+
+  getApiToken() {
+    // Token dari environment (operator) mengalahkan token di state.
+    const fromEnv = String(process.env.AGENT_OFFICE_API_TOKEN || '').trim();
+    if (fromEnv) return fromEnv;
+    return String((store.get().settings || {}).apiToken || '').trim();
+  }
+
   ensureApiToken() {
-    const s = store.get().settings || {};
-    if (String(s.apiToken || '').trim()) return s.apiToken;
-    const token = require('node:crypto').randomBytes(24).toString('hex');
+    const existing = this.getApiToken();
+    if (existing) return existing;
+    const token = crypto.randomBytes(24).toString('hex');
     store.update((st) => { st.settings.apiToken = token; });
     return token;
+  }
+
+  sessionCookie(token) {
+    return `ao_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/`;
+  }
+
+  parseCookies(req) {
+    const out = {};
+    const raw = String((req && req.headers && req.headers.cookie) || '');
+    for (const part of raw.split(';')) {
+      const i = part.indexOf('=');
+      if (i < 0) continue;
+      const k = part.slice(0, i).trim();
+      if (!k) continue;
+      const v = part.slice(i + 1).trim();
+      try { out[k] = decodeURIComponent(v); } catch { out[k] = v; }
+    }
+    return out;
+  }
+
+  tokensEqual(a, b) {
+    const ba = Buffer.from(String(a || ''), 'utf8');
+    const bb = Buffer.from(String(b || ''), 'utf8');
+    if (!ba.length || ba.length !== bb.length) return false;
+    try { return crypto.timingSafeEqual(ba, bb); } catch { return false; }
+  }
+
+  /**
+   * Token yang dikirim klien:
+   * - header x-agent-office-token (semua method; wajib untuk mutasi)
+   * - cookie HttpOnly SameSite=Strict `ao_session` (hanya GET/HEAD: EventSource, <img>, unduhan)
+   * Token TIDAK diterima lewat query string agar tidak bocor ke riwayat/log.
+   */
+  givenToken(req, method) {
+    const m = String(method || req.method || 'GET').toUpperCase();
+    const header = String((req.headers && req.headers['x-agent-office-token']) || '').trim();
+    if (header) return header;
+    if (m === 'GET' || m === 'HEAD') {
+      const cookie = this.parseCookies(req).ao_session;
+      if (cookie) return String(cookie).trim();
+    }
+    return '';
+  }
+
+  authorize(req, method) {
+    const m = String(method || req.method || 'GET').toUpperCase();
+    // Origin hanya pertahanan tambahan (bukan bukti autentikasi).
+    if (m !== 'GET' && m !== 'HEAD') {
+      const origin = String((req.headers && req.headers.origin) || '').trim();
+      if (origin && !this.isSameOrigin(req)) {
+        return { ok: false, status: 403, reason: 'Origin tidak sesuai Host.' };
+      }
+    }
+    const token = this.getApiToken();
+    if (!token) return { ok: false, status: 401, reason: 'Token API belum dikonfigurasi di server.' };
+    const given = this.givenToken(req, m);
+    if (!given) return { ok: false, status: 401, reason: 'Token API diperlukan untuk semua endpoint /api/*.' };
+    if (!this.tokensEqual(given, token)) return { ok: false, status: 403, reason: 'Token API tidak valid.' };
+    return { ok: true };
+  }
+
+  serveStatic(req, res, urlPath) {
+    const rel = decodeURIComponent(urlPath === '/' ? '/index.html' : urlPath);
+    const target = path.resolve(this.publicDir, '.' + rel);
+    if (!target.startsWith(this.publicDir + path.sep) && target !== this.publicDir) {
+      return this.send(res, 403, 'Forbidden', 'text/plain');
+    }
+    fs.readFile(target, (err, buf) => {
+      if (err) return this.send(res, 404, 'Not found', 'text/plain');
+      const ext = path.extname(target).toLowerCase();
+      // Halaman UI: hanya request loopback yang mendapat token tersuntik + cookie sesi.
+      if (ext === '.html' && this.isLoopbackRequest(req)) {
+        const token = this.ensureApiToken();
+        return this.send(res, 200, this.injectToken(buf.toString('utf8'), token), MIME['.html'], {
+          'Set-Cookie': this.sessionCookie(token),
+        });
+      }
+      this.send(res, 200, buf, MIME[ext] || 'application/octet-stream');
+    });
+  }
+
+  injectToken(html, token) {
+    const tag = `<script>window.__AO_TOKEN=${JSON.stringify(String(token || ''))};</script>`;
+    if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, `  ${tag}\n</head>`);
+    return tag + html;
   }
 
   sanitizeSettings(settings) {
@@ -106,43 +252,23 @@ class AgentOfficeServer {
     return false;
   }
 
-  authorize(req, method) {
-    const m = String(method || req.method || 'GET').toUpperCase();
-    if (['GET', 'HEAD', 'OPTIONS'].includes(m)) return { ok: true };
-    const sameOrigin = this.isSameOrigin(req);
-    const token = String((store.get().settings || {}).apiToken || '').trim();
-    const given = String(req.headers['x-agent-office-token'] || '').trim();
-    if (sameOrigin) {
-      if (token && given && given !== token) return { ok: false, reason: 'Token API lokal tidak valid.' };
-      return { ok: true };
-    }
-    if (token && given && given === token) return { ok: true };
-    return { ok: false, reason: 'Akses ditolak (Origin/Host atau token tidak valid).' };
-  }
-
-  serveStatic(req, res, urlPath) {
-    const rel = decodeURIComponent(urlPath === '/' ? '/index.html' : urlPath);
-    const target = path.resolve(this.publicDir, '.' + rel);
-    if (!target.startsWith(this.publicDir + path.sep) && target !== this.publicDir) {
-      return this.send(res, 403, 'Forbidden', 'text/plain');
-    }
-    fs.readFile(target, (err, buf) => {
-      if (err) return this.send(res, 404, 'Not found', 'text/plain');
-      this.send(res, 200, buf, MIME[path.extname(target).toLowerCase()] || 'application/octet-stream');
-    });
-  }
-
   /* ---------------------------- API routing ----------------------------- */
   async handleApi(req, res, url) {
     const p = url.pathname;
     const method = req.method;
     let m;
-    const auth = this.authorize(req, method);
-    if (!auth.ok) return this.send(res, 403, { ok: false, error: auth.reason });
+    if (!this.isAllowedHost(req)) {
+      return this.send(res, 403, { ok: false, error: 'Host tidak diizinkan.' });
+    }
+    const auth = this.authorize(req, method, url);
+    if (!auth.ok) return this.send(res, auth.status || 403, { ok: false, error: auth.reason });
 
     if (p === '/api/session' && method === 'GET') {
-      if (!this.isSameOrigin(req)) return this.send(res, 403, { ok: false, error: 'Origin tidak valid' });
-      return this.send(res, 200, { ok: true, token: this.ensureApiToken() });
+      // Endpoint ini pun wajib token (lihat authorize di atas). Tidak pernah
+      // mengeluarkan token hanya berdasarkan Origin/Referer.
+      return this.send(res, 200, { ok: true, authenticated: true }, undefined, {
+        'Set-Cookie': this.sessionCookie(this.getApiToken()),
+      });
     }
     if (p === '/api/state' && method === 'GET') return this.send(res, 200, this.sanitizeState());
 
@@ -767,6 +893,22 @@ class AgentOfficeServer {
     }
 
     store.load();
+
+    // Keamanan: bind non-loopback tanpa token = API terbuka ke jaringan → tolak jalan.
+    if (!this.isLoopbackBindHost() && !this.getApiToken()) {
+      console.error('');
+      console.error(`[auth] DITOLAK: HOST=${this.host} bukan loopback, tetapi token API belum terpasang.`);
+      console.error('       Set AGENT_OFFICE_API_TOKEN (atau isi settings.apiToken di state) sebelum membuka ke jaringan.');
+      console.error('       Default aman: HOST=127.0.0.1 (hanya bisa diakses dari mesin ini).');
+      console.error('');
+      try { store.releaseLock(); } catch { /* ignore */ }
+      process.exit(1);
+    }
+    if (this.isLoopbackBindHost()) {
+      // Pastikan token sudah ada agar UI loopback bisa langsung memakainya (tidak pernah dicetak ke log).
+      try { this.ensureApiToken(); } catch (err) { console.error('[auth] gagal menyiapkan token:', err.message); }
+    }
+
     this.attachEngineEvents();
     this.resumePendingTasks();
     try { engine.markStuckProjects(); } catch (err) { console.error('[stuck]', err.message); }
@@ -791,7 +933,14 @@ class AgentOfficeServer {
 
     this.server = http.createServer(async (req, res) => {
       try {
-        const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+        // Validasi Host untuk SEMUA request (API + statis) → menutup DNS rebinding.
+        if (!this.isAllowedHost(req)) {
+          return this.send(res, 403, { ok: false, error: 'Host tidak diizinkan.' });
+        }
+        const safeHost = this.allowedHostnames().has(AgentOfficeServer.normalizeHostname(req.headers.host))
+          ? req.headers.host
+          : '127.0.0.1';
+        const url = new URL(req.url, `http://${safeHost || 'localhost'}`);
         if (url.pathname.startsWith('/api/') || url.pathname === '/api') {
           return await this.handleApi(req, res, url);
         }
@@ -832,6 +981,7 @@ class AgentOfficeServer {
       console.log(`  Workspace: ${store.get().settings.workspace}`);
       console.log(`  Model: ${store.get().settings.model}`);
       console.log(`  PID: ${process.pid}`);
+      console.log('  Auth API: token wajib (disuntik otomatis ke UI loopback; tidak pernah ditampilkan di log).');
       console.log(`  Stop: node scripts/stop-server.js (atau kirim SIGTERM ke PID)`);
       console.log('');
     });
