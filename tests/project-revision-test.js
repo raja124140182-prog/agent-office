@@ -178,8 +178,12 @@ async function main() {
       const before = await waitPlan(store, res.id, (p) => !!p.planQa);
       const beforeTitles = before.plan.divisions.flatMap((d) => d.tasks.map((t) => t.title));
       const beforeSummary = before.plan.summary;
+      assert.equal(before.plan.version, 1, 'rencana awal diberi versi 1');
+      assert.equal(before.plan.revisionCount, 0, 'rencana awal mencatat 0 revisi');
 
       const after = await engine.confirmProject(res.id, { confirm: false, feedback: REVISI });
+      assert.equal(after.plan.version, 2, 'rencana setelah revisi menjadi versi 2');
+      assert.equal(after.plan.revisionCount, 1, 'rencana baru mencatat satu revisi masuk');
       assert.equal(calls, 2, 'Nova menyusun ulang rencana sekali');
       assert.match(prompts[1], /MASUKAN\/KONFIRMASI USER SEBELUMNYA/, 'revisi diteruskan ke Nova di prompt');
       assert.ok(prompts[1].includes('idempotency key'), 'butir revisi ada di prompt Nova');

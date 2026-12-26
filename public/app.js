@@ -514,6 +514,7 @@
           <span class="status ${statusClass}">${statusLabel}</span>
           ${outcomeTag}
           <span>${taskCount} tugas divisi</span>
+          ${p.plan ? `<span>Rencana v${Number(p.plan.version) || (Array.isArray(p.feedback) ? p.feedback.length + 1 : 1)} · ${Number.isFinite(Number(p.plan.revisionCount)) ? Number(p.plan.revisionCount) : (Array.isArray(p.feedback) ? p.feedback.length : 0)} revisi masuk${(p.plan.generatedAt || p.plan.revisedAt || p.updatedAt || p.createdAt) ? ` · ${esc(new Date(p.plan.generatedAt || p.plan.revisedAt || p.updatedAt || p.createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }))} WIB` : ''}</span>` : ''}
           ${hasActiveWork ? '<span>&#9679; ada agen bekerja</span>' : ''}
         </div>
         ${isStuck && p.stuckReason ? `<p class="tool-request"><b>Stuck:</b> ${esc(p.stuckReason)}</p>` : ''}
@@ -1634,11 +1635,26 @@
       const docBtn = e.target.closest('.project-doc');
       if (docBtn) {
         e.preventDefault();
-        const p = (ui.state.projects || []).find((x) => x.id === docBtn.dataset.projectId);
-        if (!p) return;
+        const projectId = docBtn.dataset.projectId;
+        // Fetch authoritative persisted state at click time; the card's rendered
+        // project object may be stale if an SSE refresh/revision raced the click.
+        const latest = await API.get('/api/state');
+        if (!latest?.agents || !Array.isArray(latest.projects)) {
+          alert(latest?.error || 'Gagal memuat rencana terbaru dari server.');
+          return;
+        }
+        setState(latest);
         const kind = docBtn.dataset.kind;
-        if (kind === 'plan') openDocModal(`Rencana Proyek — ${p.title || 'Proyek'}`, p.planText || '(rencana belum tersedia)');
-        else openDocModal(`Laporan Akhir — ${p.title || 'Proyek'}`, p.report || '(laporan belum tersedia)');
+        if (kind === 'plan') {
+          const doc = window.ProjectPlanDocument?.fromState(latest, projectId);
+          if (!doc) return;
+          const when = doc.generatedAt ? new Date(doc.generatedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) + ' WIB' : 'waktu tidak tercatat';
+          openDocModal(`Rencana Proyek — ${doc.title} · v${doc.version} · ${doc.revisionCount} revisi · ${when}`, doc.text);
+        }
+        else {
+          const p = latest.projects.find((x) => x.id === projectId);
+          if (p) openDocModal(`Laporan Akhir — ${p.title || 'Proyek'}`, p.report || '(laporan belum tersedia)');
+        }
         return;
       }
       const copyBtn = e.target.closest('.project-doc-copy');
