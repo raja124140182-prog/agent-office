@@ -77,8 +77,8 @@ function planRevisi() {
     divisions: [
       { dept: 'engineering', goal: 'Backend + frontend Kana Cafe sesuai revisi', tasks: [
         { id: 'T1', title: 'Backend SQLite menu/pesanan/pembayaran + idempotency key', description: 'Node.js + SQLite, POST menu/pesanan/pembayaran, idempotency key anti pembayaran berlipat.', dependsOn: [], doneCriteria: 'POST 200/201 + body respons + SELECT read-back; 10x key sama tidak berlipat (SELECT COUNT).' },
-        { id: 'T2', title: 'Admin login + kelola menu/pesanan', description: 'Login admin pemilik, CRUD menu/harga, verifikasi terima/tolak pembayaran.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti POST/GET admin + tampil di web.' },
-        { id: 'T3', title: 'Halaman pembeli responsif + barcode statis', description: 'Pembeli tambah pesanan, nomor meja/nama, riwayat, status, bukti foto, barcode statis total manual.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti render desktop & mobile.' },
+        { id: 'T2', title: 'Admin login + kelola menu/pesanan', description: 'Login admin pemilik, CRUD menu/harga, verifikasi terima/tolak pembayaran. Website untuk dijual.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti POST/GET admin + tampil di web.' },
+        { id: 'T3', title: 'Halaman pembeli responsif + barcode statis', description: 'Pembeli tambah pesanan, nomor meja/nama, riwayat, status, bukti foto, barcode statis total manual; stok habis tidak bisa dipesan; bukan QRIS dinamis dan tanpa gateway. Design clover berdaun empat garis coklat abu isi putih tulang tulisan hijau.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti render desktop & mobile.' },
       ] },
       { dept: 'ops', goal: 'Hosting gratis terbukti', tasks: [
         { id: 'T4', title: 'Verifikasi hosting online gratis SQLite', description: 'Cari layanan gratis yang terbukti: sumber resmi, tanggal cek, batas free tier, fallback.', dependsOn: [], doneCriteria: 'URL sumber resmi + tanggal cek + batas free tier + fallback.' },
@@ -235,7 +235,7 @@ async function main() {
       const beforeShortfalls = before.planQa.shortfalls.length;
 
       const after = await engine.confirmProject(res.id, { confirm: false, feedback: REVISI });
-      assert.equal(after.planQa.approved, true, 'rencana revisi LOLOS QA rencana');
+      assert.equal(after.planQa.approved, true, 'rencana revisi LOLOS QA rencana: ' + JSON.stringify(after.planQa.shortfalls));
       assert.equal(after.planQa.shortfalls.length, 0, 'kekurangan hilang setelah revisi');
       assert.notEqual(after.planQa.shortfalls.length, beforeShortfalls, 'status QA berubah (ditolak → lolos)');
       assert.ok(after.planQa.checkedItems > 0, 'QA rencana menghitung ulang item yang dicek');

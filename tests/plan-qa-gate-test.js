@@ -246,7 +246,7 @@ async function main() {
       assert.equal(store.get().projects.length, 1, 'tidak ada proyek duplikat');
       assert.equal(planCalls, 2, 'Nova menyusun ulang sekali');
       assert.match(prompts[1], /MASUKAN\/KONFIRMASI USER SEBELUMNYA/, 'feedback user diteruskan ke Nova');
-      assert.equal(afterFeedback.planQa.approved, true, 'rencana revisi lolos QA');
+      assert.equal(afterFeedback.planQa.approved, true, 'rencana revisi lolos QA: ' + JSON.stringify(afterFeedback.planQa.shortfalls));
       assert.equal(afterFeedback.planQa.shortfalls.length, 0, 'tanpa kekurangan');
       assert.match(String(afterFeedback.planText || ''), /Gerbang QA rencana \(Aegis\): LOLOS/);
       assert.equal(store.get().tasks.length, 0, 'tugas divisi tetap belum dibuat sebelum konfirmasi user');
@@ -390,6 +390,61 @@ async function main() {
       const after = store.get().tasks.find((x) => x.id === task.id);
       assert.equal(after.needsUserDecision, false, 'penanda keputusan dibersihkan setelah keputusan diambil');
       assert.equal(after.status, 'queued', 'tugas kembali antre di tempat yang sama');
+    } finally { cleanupIsolatedStore(iso.dir); }
+  });
+
+  await test('(g) revisi Supabase mengalahkan SQLite, mempertahankan scope lain, generic QA gagal dan confirm diblokir', async () => {
+    const iso = createIsolatedStore('ao-revision-spec-audit-');
+    try {
+      const store = iso.store;
+      let planCalls = 0;
+      const engine = makeEngine(store, async (messages) => {
+        if (/rencana proyek/i.test(String(messages?.[0]?.content || ''))) {
+          planCalls++;
+          if (planCalls === 1) return vaguePlan();
+          return JSON.stringify({
+            summary: 'Web Cafe diperbarui dengan rencana sederhana.', questions: [], assumptions: [],
+            divisions: [
+              { dept: 'engineering', goal: 'Kerjakan web', tasks: [{ id: 'T1', title: 'Buat website Cafe', description: 'Bangun halaman web sederhana.', dependsOn: [], doneCriteria: 'Website dapat dibuka.' }] },
+              { dept: 'qa', goal: 'Periksa', tasks: [{ id: 'T2', title: 'Periksa hasil', description: 'Periksa hasil akhir.', dependsOn: ['T1'], doneCriteria: 'Hasil diperiksa.' }] },
+            ], order: [], risks: [], askConfirmation: true, agreement: 'Setuju?',
+          });
+        }
+        return JSON.stringify({ department: 'engineering' });
+      });
+      const res = await engine.createTask({
+        title: 'Kana Cafe', mode: 'project',
+        description: 'Web responsif mobile-first. Node.js + SQLite untuk kontak dan POST /api/contact. Hanya Engineering bershell, QA read-only, maksimal 2 agen. Bukti DONE: POST status+body dan SELECT read-back.',
+      });
+      await waitPlan(store, res.id, (x) => !!x.planQa);
+      await engine.confirmProject(res.id, { confirm: false, feedback: 'GANTI database SQLite menjadi Supabase. Verifikasi schema/RLS/storage sebelum coding. Supabase Auth dan bucket payment-proofs. Pertahankan form kontak + POST /api/contact. Mobile-first web. Bukti DONE: POST body, SELECT read-back, tes idempotency 10x.' });
+      const revised = store.get().projects.find((x) => x.id === res.id);
+      const activeText = revised.plan.finalSpecification.active.map((x) => x.text).join(' ').toLowerCase();
+      assert.match(activeText, /supabase/, 'database revisi aktif');
+      assert.equal(revised.plan.finalSpecification.active.some((x) => /Node\.js \+ SQLite untuk kontak/i.test(x.text)), false, 'requirement SQLite lama tersupersede');
+      assert.match(activeText, /post \/api\/contact/, 'kebutuhan awal non-konflik bertahan');
+      assert.match(activeText, /engineering bershell/, 'batas agen bertahan');
+      assert.match(activeText, /idempotency 10x/, 'bukti DONE revisi masuk');
+      const genericPlan = {
+        summary: 'Web Cafe diperbarui dengan rencana sederhana.',
+        divisions: [
+          { dept: 'engineering', tasks: [{ id: 'T1', title: 'Buat website Cafe', description: 'Bangun halaman web sederhana.', doneCriteria: 'Website dapat dibuka.' }] },
+          { dept: 'qa', tasks: [{ id: 'T2', title: 'Periksa hasil', description: 'Periksa hasil akhir.', doneCriteria: 'Hasil diperiksa.' }] },
+        ],
+      };
+      const audit = engine.auditFinalSpecification(revised, genericPlan);
+      assert.ok(audit.missing.length > 0, 'QA audit rencana generik menemukan revisi yang hilang: ' + JSON.stringify(audit));
+      assert.ok(revised.planDiff && revised.planDiff.changed, 'diff rencana disimpan');
+      assert.equal(store.get().tasks.length, 0, 'belum ada tugas divisi');
+      store.update((s) => {
+        const row = s.projects.find((x) => x.id === res.id);
+        row.plan.divisions = genericPlan.divisions;
+        for (const item of row.plan.checklist.items) item.status = 'included';
+      });
+      const beforeConfirm = store.get().projects.find((x) => x.id === res.id);
+      assert.ok(engine.auditFinalSpecification(beforeConfirm, beforeConfirm.plan).missing.length > 0, 'stored generic plan still fails revision audit: feedback=' + JSON.stringify(beforeConfirm.feedback) + ', summary=' + beforeConfirm.plan.summary + ', divs=' + JSON.stringify(beforeConfirm.plan.divisions));
+      await assert.rejects(() => engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true }), /revisi aktif yang belum tercakup/i);
+      assert.equal(store.get().tasks.length, 0, 'confirm tetap terblokir walau acceptAssumptions');
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 

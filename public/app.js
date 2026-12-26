@@ -519,6 +519,7 @@
         ${isStuck && p.stuckReason ? `<p class="tool-request"><b>Stuck:</b> ${esc(p.stuckReason)}</p>` : ''}
         ${p.needsUserDecision === true && p.decisionReason ? `<p class="tool-request"><b>Butuh keputusan pengguna:</b> ${esc(p.decisionReason)}</p>` : ''}
         ${p.planQa && p.planQa.approved === false ? `<p class="tool-request"><b>QA rencana (Aegis) menolak:</b> ${esc((p.planQa.shortfalls || []).map((s) => `${s.label}: ${s.reason}`).join(' | ').slice(0, 600))}</p>` : ''}
+        ${p.planQa?.revisionAudit ? `<p class="tool-request"><b>Cakupan spesifikasi:</b> ${Number(p.planQa.revisionAudit.included || 0)}/${Number(p.planQa.revisionAudit.total || 0)} butir aktif masuk rencana${p.planQa.revisionAudit.missing?.length ? ` — belum masuk: ${esc(p.planQa.revisionAudit.missing.map((x) => `R${x.revision}: ${x.requirement}`).join(' | ').slice(0, 500))}` : ''}</p>` : ''}
         ${(Array.isArray(p.feedback) && p.feedback.length) ? (() => {
           const last = p.feedback[p.feedback.length - 1];
           const revised = p.plan && p.plan.revisedAt ? ` · direvisi ${new Date(p.plan.revisedAt).toLocaleString('id-ID')}` : '';
@@ -530,6 +531,7 @@
         ${p.status === 'closed' ? `<p class="tool-request"><b>Proyek ditutup:</b> ${esc(p.closedReason || '-')} ${p.closedAt ? `<br><i>${new Date(p.closedAt).toLocaleString('id-ID')}</i>` : ''}</p>` : ''}
         ${planStr ? `
           <div class="doc-preview">
+            ${p.planDiff ? `<details style="margin-top:8px"><summary style="cursor:pointer">Diff rencana lama → baru · ${p.planDiff.changed ? 'berubah' : 'tidak berubah'}</summary><pre class="doc-pre">--- RENCANA LAMA ---\n${esc(String(p.planDiff.oldText || '(belum ada rencana sebelumnya)').slice(0, 5000))}\n\n+++ RENCANA BARU +++\n${esc(String(p.planDiff.newText || planStr).slice(0, 5000))}</pre></details>` : ''}
             <details style="margin-top:8px"><summary style="cursor:pointer">Lihat rencana</summary><pre class="doc-pre">${planPreview}${planStr.length > 700 ? '…' : ''}</pre></details>
             <div class="doc-actions">
               <button class="btn tiny primary project-doc" data-project-id="${esc(p.id)}" data-kind="plan">📖 Buka rencana lengkap</button>
