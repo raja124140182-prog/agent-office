@@ -393,14 +393,19 @@ async function main() {
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
-  await test('(f) papan nyata tetap kosong: tes ini tidak membuat proyek/tugas sungguhan', async () => {
+  await test('(f) papan nyata tidak berubah oleh tes ini: 0 tugas, proyek nyata tetap utuh', async () => {
     if (!fs.existsSync(REAL_STATE)) {
       console.log('        (SKIP) data/state.json belum ada');
       return;
     }
     const state = JSON.parse(fs.readFileSync(REAL_STATE, 'utf8'));
-    assert.equal((state.projects || []).length, 0, 'papan nyata harus 0 proyek');
-    assert.equal((state.tasks || []).length, 0, 'papan nyata harus 0 tugas');
+    // Tes ini memakai store sementara: papan nyata tidak boleh menerima proyek/tugas
+    // baru. Proyek nyata milik pengguna (mis. Kana Cafe) yang belum dikonfirmasi
+    // dipertahankan apa adanya (tidak dihapus, tidak di-confirm).
+    assert.equal((state.tasks || []).length, 0, 'papan nyata harus 0 tugas (tes tidak membuat tugas)');
+    const projects = Array.isArray(state.projects) ? state.projects : [];
+    const stray = projects.filter((p) => !(Array.isArray(p.taskIds) && p.taskIds.length === 0 && p.status === 'waiting_confirm'));
+    assert.deepEqual(stray.map((p) => `${p.id}:${p.status}`), [], 'tidak boleh ada proyek sisa dari tes (hanya proyek belum dikonfirmasi yang boleh ada)');
   });
 
   console.log(`\n=== HASIL: ${pass}/${pass + fail} lulus ===`);

@@ -233,11 +233,13 @@ async function main() {
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
-  await test('(f) papan nyata tetap 0 proyek dan 0 tugas', async () => {
+  await test('(f) papan nyata tetap 0 tugas; proyek nyata belum dikonfirmasi tidak disentuh', async () => {
     assert.ok(fs.existsSync(REAL_STATE), 'state papan nyata tersedia untuk verifikasi');
     const state = JSON.parse(fs.readFileSync(REAL_STATE, 'utf8'));
-    assert.equal((state.projects || []).length, 0);
-    assert.equal((state.tasks || []).length, 0);
+    assert.equal((state.tasks || []).length, 0, 'papan nyata harus 0 tugas');
+    const projects = Array.isArray(state.projects) ? state.projects : [];
+    const stray = projects.filter((p) => !(Array.isArray(p.taskIds) && p.taskIds.length === 0 && p.status === 'waiting_confirm'));
+    assert.deepEqual(stray.map((p) => `${p.id}:${p.status}`), [], 'tes tidak boleh meninggalkan proyek yang sudah berjalan di papan nyata');
   });
 
   console.log(`\n=== HASIL TES TAHAP 2: ${pass}/${pass + fail} lulus ===`);

@@ -561,6 +561,16 @@ textarea { resize: vertical; }
 #archive-panel { margin-top: 8px; }
 #archive-panel input { flex: 1; }
 
+/* ==================== Dialog Revisi Rencana Proyek ==================== */
+.revision-modal-box { width: min(820px, 96vw); }
+.revision-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+.revision-project { margin: 0; font-size: 12px; color: var(--gold); font-weight: 600; }
+.revision-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+.revision-text { min-height: 220px; font-size: 13px; line-height: 1.55; resize: vertical; }
+.revision-hint { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.5; }
+.revision-error { margin: 0; font-size: 12px; color: var(--danger); }
+.revision-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+
 /* ==================== Responsive & Motion ==================== */
 @media (max-width: 1400px) {
   .layout { grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: 1fr 320px; }

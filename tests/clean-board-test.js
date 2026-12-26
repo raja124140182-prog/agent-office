@@ -4,8 +4,9 @@
  * Tes PEMBERSIHAN NYATA (read-only, tidak mengubah apa pun):
  *  (a) workspace proyek bersih: tidak ada file proyek lama (web Studio lama,
  *      game, aset, contacts.db, node_modules proyek) yang tertinggal.
- *  (b) papan kosong total: 0 proyek, 0 tugas (tidak ada sisa Studio / STUCK /
- *      WAITING_CONFIRM).
+ *  (b) papan bersih dari sisa lama: 0 tugas, tidak ada proyek STUCK, dan setiap
+ *      proyek yang ada hanyalah proyek yang belum dikonfirmasi (tanpa tugas).
+ *      Proyek nyata milik pengguna (mis. Kana Cafe) TIDAK dihapus oleh tes ini.
  *  (c) data inti TIDAK terhapus/diubah: agen, departemen, floors, skills,
  *      settings & mapping model tetap utuh.
  *
@@ -64,22 +65,27 @@ function main() {
     assert.equal(wsEntries.length, 0, `workspace harus kosong, aktual: ${wsEntries.length} entri (${wsEntries.slice(0, 10).join(', ')})`);
   });
 
-  test('(b) papan kosong total: 0 proyek, 0 tugas, tidak ada STUCK/WAITING_CONFIRM', () => {
+  test('(b) papan bersih dari sisa lama: 0 tugas, tanpa proyek STUCK, proyek hanya yang belum dikonfirmasi', () => {
     const projects = Array.isArray(state.projects) ? state.projects : [];
-    assert.equal(projects.length, 0, `papan harus 0 proyek, aktual: ${projects.length} (${projects.map((p) => p.title).join(' | ')})`);
     const tasks = Array.isArray(state.tasks) ? state.tasks : [];
     assert.equal(tasks.length, 0, `papan tugas harus 0 tugas, aktual: ${tasks.length} tugas`);
     const stuck = projects.filter((p) => p.stuck || p.status === 'stuck');
     assert.deepEqual(stuck, [], 'tidak boleh ada proyek STUCK tertinggal');
-    const waiting = projects.filter((p) => p.status === 'waiting_confirm');
-    assert.deepEqual(waiting, [], 'tidak boleh ada proyek WAITING_CONFIRM tertinggal');
+    // Proyek nyata yang belum dikonfirmasi (mis. Kana Cafe) dipertahankan; yang
+    // diperiksa di sini: tidak ada sisa proyek yang sudah berjalan/selesai/menggantung.
+    const leftovers = projects.filter((p) => {
+      const noTasks = !(Array.isArray(p.taskIds) ? p.taskIds.length : 0);
+      return !(noTasks && p.status === 'waiting_confirm');
+    });
+    assert.deepEqual(leftovers.map((p) => `${p.id}:${p.status}`), [],
+      `tidak boleh ada sisa proyek lama (hanya proyek belum dikonfirmasi tanpa tugas yang boleh ada): ${leftovers.map((p) => p.title).join(' | ')}`);
   });
 
-  test('(b3) chat & aktivitas lama dibersihkan, meeting tidak aktif', () => {
+  test('(b3) chat tugas lama bersih, meeting tidak aktif', () => {
     const msgs = Array.isArray(state.messages) ? state.messages : [];
-    assert.ok(msgs.length <= 1, `messages harus bersih (maks 1 pesan sambutan), aktual: ${msgs.length}`);
     assert.ok(msgs.every((m) => !m.taskId), 'tidak ada chat tugas lama tertinggal');
-    assert.equal((state.activities || []).length, 0, 'activities harus kosong');
+    assert.ok(msgs.every((m) => m.kind !== 'task_feedback'), 'tidak ada feedback QA tugas lama tertinggal');
+    assert.ok(msgs.length <= 20, `messages harus ringkas (maks 20 untuk 1 proyek belum dikonfirmasi), aktual: ${msgs.length}`);
     assert.ok(!state.meeting || state.meeting.status !== 'active', 'meeting tidak boleh aktif');
   });
 

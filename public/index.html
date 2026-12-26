@@ -476,6 +476,26 @@
     </div>
   </div>
 
+  <div id="revision-modal" class="modal" hidden>
+    <div class="modal-box revision-modal-box">
+      <div class="modal-head">
+        <h3 id="revision-modal-title">Kirim masukan/revisi rencana</h3>
+        <button class="btn tiny ghost" id="revision-modal-close">✕ Batal</button>
+      </div>
+      <div class="revision-body">
+        <p id="revision-modal-project" class="revision-project"></p>
+        <label for="revision-text" class="revision-label">Masukan/revisi untuk rencana proyek</label>
+        <textarea id="revision-text" class="revision-text" rows="12" placeholder="Tulis masukan/revisi selengkapnya: fitur yang harus ada, data yang disimpan, tampilan, hosting, bukti yang diminta, batasan biaya, dll."></textarea>
+        <p class="revision-hint">Revisi disimpan ke kartu proyek. Nova menyusun ulang rencana dan QA memeriksa ulang. Tugas divisi belum dibuat sampai Anda mengonfirmasi.</p>
+        <p id="revision-error" class="revision-error" hidden></p>
+        <div class="revision-actions">
+          <button class="btn tiny ghost" id="revision-cancel" type="button">Batal</button>
+          <button class="btn tiny primary" id="revision-submit" type="button">Kirim revisi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="/office.js"></script>
   <script src="/app.js"></script>
 </body>

@@ -155,7 +155,7 @@ async function main() {
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
-  await test('ukuran skill terkendali dan papan sungguhan tetap kosong', async () => {
+  await test('ukuran skill terkendali dan papan sungguhan tidak berubah oleh tes', async () => {
     const foundationSize = sizes(catalog.foundation.content);
     const deptSizes = Object.fromEntries(Object.entries(catalog.departments).map(([k, v]) => [k, sizes(v.content)]));
     const roleSizes = Object.fromEntries(Object.entries(catalog.roles).map(([k, v]) => [k, sizes(v)]));
@@ -165,8 +165,12 @@ async function main() {
     assert.ok(maxRole < 500, 'skill peran ringkas');
     assert.ok(fs.existsSync(REAL_STATE));
     const state = JSON.parse(fs.readFileSync(REAL_STATE, 'utf8'));
-    assert.equal((state.projects || []).length, 0);
-    assert.equal((state.tasks || []).length, 0);
+    // Tes memakai store sementara: papan nyata tidak boleh menerima tugas/proyek baru.
+    // Proyek nyata yang belum dikonfirmasi (mis. Kana Cafe) dipertahankan apa adanya.
+    assert.equal((state.tasks || []).length, 0, 'papan nyata harus 0 tugas');
+    const projects = Array.isArray(state.projects) ? state.projects : [];
+    const stray = projects.filter((p) => !(Array.isArray(p.taskIds) && p.taskIds.length === 0 && p.status === 'waiting_confirm'));
+    assert.deepEqual(stray.map((p) => `${p.id}:${p.status}`), [], 'tidak boleh ada proyek sisa dari tes');
     console.log(`SIZE foundation ${foundationSize.chars} chars (~${foundationSize.tokensApprox} tokens)`);
     for (const [k, v] of Object.entries(deptSizes)) console.log(`SIZE dept:${k} ${v.chars} chars (~${v.tokensApprox} tokens)`);
     for (const [k, v] of Object.entries(roleSizes)) console.log(`SIZE role:${k} ${v.chars} chars (~${v.tokensApprox} tokens)`);

@@ -71,6 +71,9 @@
     // (klik pertama), supaya teks tombol tidak kembali normal saat re-render.
     confirmArmed: new Map(),
     closeArmed: new Map(),
+    // Dialog revisi rencana proyek (pengganti prompt browser).
+    revisionProjectId: null,
+    revisionBusy: false,
     tokenPrompted: false,
   };
 
@@ -516,6 +519,14 @@
         ${isStuck && p.stuckReason ? `<p class="tool-request"><b>Stuck:</b> ${esc(p.stuckReason)}</p>` : ''}
         ${p.needsUserDecision === true && p.decisionReason ? `<p class="tool-request"><b>Butuh keputusan pengguna:</b> ${esc(p.decisionReason)}</p>` : ''}
         ${p.planQa && p.planQa.approved === false ? `<p class="tool-request"><b>QA rencana (Aegis) menolak:</b> ${esc((p.planQa.shortfalls || []).map((s) => `${s.label}: ${s.reason}`).join(' | ').slice(0, 600))}</p>` : ''}
+        ${(Array.isArray(p.feedback) && p.feedback.length) ? (() => {
+          const last = p.feedback[p.feedback.length - 1];
+          const revised = p.plan && p.plan.revisedAt ? ` · direvisi ${new Date(p.plan.revisedAt).toLocaleString('id-ID')}` : '';
+          const qaTag = p.planQa ? (p.planQa.approved ? ' · QA rencana: LOLOS' : ` · QA rencana: DITOLAK (${(p.planQa.shortfalls || []).length})`) : '';
+          return `<div class="doc-preview">
+            <details style="margin-top:8px"><summary style="cursor:pointer">Masukan/revisi tersimpan (${p.feedback.length})${esc(revised)}${esc(qaTag)}</summary><pre class="doc-pre">${esc(String(last).slice(0, 2000))}${p.feedback.length > 1 ? `\n\n(${p.feedback.length - 1} revisi sebelumnya tersimpan)` : ''}</pre></details>
+          </div>`;
+        })() : ''}
         ${p.status === 'closed' ? `<p class="tool-request"><b>Proyek ditutup:</b> ${esc(p.closedReason || '-')} ${p.closedAt ? `<br><i>${new Date(p.closedAt).toLocaleString('id-ID')}</i>` : ''}</p>` : ''}
         ${planStr ? `
           <div class="doc-preview">
@@ -571,6 +582,80 @@
     const m = $('#doc-modal');
     if (m) m.hidden = true;
     ui.currentDoc = null;
+  }
+
+  /* ================= Dialog revisi rencana proyek (pengganti prompt browser) ================= */
+  function setRevisionError(message) {
+    const el = $('#revision-error');
+    if (!el) return;
+    const text = String(message || '').trim();
+    el.textContent = text;
+    el.hidden = !text;
+  }
+
+  function openRevisionModal(projectId) {
+    const modal = $('#revision-modal');
+    if (!modal) return;
+    const p = (ui.state?.projects || []).find((x) => x.id === projectId);
+    ui.revisionProjectId = projectId;
+    ui.revisionBusy = false;
+    const titleEl = $('#revision-modal-title');
+    const projEl = $('#revision-modal-project');
+    const ta = $('#revision-text');
+    const submit = $('#revision-submit');
+    if (titleEl) titleEl.textContent = 'Kirim masukan/revisi rencana';
+    if (projEl) projEl.textContent = p ? `Proyek: ${p.title || 'Proyek'}` : 'Proyek';
+    if (ta) {
+      // Saran awal: revisi terakhir proyek (bila ada) agar mudah dilanjutkan.
+      const last = Array.isArray(p?.feedback) ? p.feedback[p.feedback.length - 1] : '';
+      ta.value = '';
+      ta.placeholder = last
+        ? `Revisi terakhir tersimpan. Tulis revisi baru di sini...\n\nRevisi sebelumnya:\n${String(last).slice(0, 400)}`
+        : 'Tulis masukan/revisi selengkapnya: fitur yang harus ada, data yang disimpan, tampilan, hosting, bukti yang diminta, batasan biaya, dll.';
+    }
+    if (submit) { submit.disabled = false; submit.textContent = 'Kirim revisi'; }
+    setRevisionError('');
+    modal.hidden = false;
+    setTimeout(() => { try { ta?.focus(); } catch { /* ignore */ } }, 30);
+  }
+
+  function closeRevisionModal() {
+    const modal = $('#revision-modal');
+    if (modal) modal.hidden = true;
+    ui.revisionProjectId = null;
+    ui.revisionBusy = false;
+    setRevisionError('');
+  }
+
+  async function submitRevision() {
+    const projectId = ui.revisionProjectId;
+    const ta = $('#revision-text');
+    const submit = $('#revision-submit');
+    if (!projectId || ui.revisionBusy) return;
+    const feedback = String(ta?.value || '').trim();
+    if (!feedback) { setRevisionError('Masukan/revisi tidak boleh kosong.'); return; }
+    ui.revisionBusy = true;
+    if (submit) { submit.disabled = true; submit.textContent = 'Mengirim...'; }
+    setRevisionError('');
+    try {
+      const r = await API.post('/api/project/' + projectId + '/confirm', { confirm: false, feedback });
+      if (!r.ok) {
+        setRevisionError(r.error || 'Gagal mengirim masukan/revisi.');
+        if (submit) { submit.disabled = false; submit.textContent = 'Kirim revisi'; }
+        ui.revisionBusy = false;
+        return;
+      }
+      closeRevisionModal();
+      // Rencana hasil revisi tampil tanpa menunggu tick berikutnya.
+      try {
+        const st = await API.get('/api/state');
+        if (st && st.agents) setState(st);
+      } catch { /* SSE/poll akan menyusulkan */ }
+    } catch (err) {
+      setRevisionError('Gagal mengirim masukan/revisi: ' + (err?.message || 'kesalahan jaringan'));
+      if (submit) { submit.disabled = false; submit.textContent = 'Kirim revisi'; }
+      ui.revisionBusy = false;
+    }
   }
 
   /**
@@ -1598,11 +1683,8 @@
       const fbBtn = e.target.closest('.project-feedback');
       if (fbBtn) {
         e.preventDefault();
-        const feedback = prompt('Tulis masukan/revisi untuk rencana proyek ini:');
-        if (feedback === null) return;
-        if (!feedback.trim()) { alert('Masukan tidak boleh kosong.'); return; }
-        const r = await API.post('/api/project/' + fbBtn.dataset.id + '/confirm', { confirm: false, feedback: feedback.trim() });
-        if (!r.ok) alert(r.error || 'Gagal mengirim masukan.');
+        // Dialog dalam aplikasi (bukan prompt browser yang tidak muncul di sebagian browser).
+        openRevisionModal(fbBtn.dataset.id);
         return;
       }
       const execBtn = e.target.closest('.project-execute');
@@ -1797,8 +1879,18 @@
 
     $('#result-modal-close')?.addEventListener('click', closeResult);
     $('#result-modal')?.addEventListener('click', (e) => { if (e.target.id === 'result-modal') closeResult(); });
+
+    // Dialog revisi rencana proyek
+    $('#revision-modal-close')?.addEventListener('click', closeRevisionModal);
+    $('#revision-cancel')?.addEventListener('click', closeRevisionModal);
+    $('#revision-submit')?.addEventListener('click', submitRevision);
+    $('#revision-modal')?.addEventListener('click', (e) => { if (e.target.id === 'revision-modal') closeRevisionModal(); });
+    $('#revision-text')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submitRevision(); }
+    });
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
+      if ($('#revision-modal') && !$('#revision-modal').hidden) closeRevisionModal();
       if ($('#result-modal') && !$('#result-modal').hidden) closeResult();
       if ($('#doc-modal') && !$('#doc-modal').hidden) closeDocModal();
     });
