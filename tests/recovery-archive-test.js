@@ -126,15 +126,21 @@ async function testTerminalProjectClosesWithFailureSummary() {
       const sys = String(messages?.[0]?.content || '');
       if (isPlanPrompt(sys)) {
         return JSON.stringify({
-          summary: 'Proyek uji penutupan',
+          summary: 'Susun dokumen desain dan implementasi untuk menguji penutupan status proyek besar kompleks.',
           questions: [], assumptions: [], risks: [], order: [], askConfirmation: true, agreement: 'ok',
           divisions: [{
             dept: 'design', goal: 'Desain', tasks: [
-              { id: 'T1', title: 'Dokumen Desain', description: 'Buat dokumen desain', dependsOn: [], doneCriteria: 'lengkap' },
+              { id: 'T1', title: 'Dokumen Desain',
+                description: 'Susun dokumen desain untuk menguji penutupan status proyek besar kompleks.',
+                dependsOn: [], doneCriteria: 'dokumen lengkap dan status penutupan jelas' },
             ],
           }, {
             dept: 'engineering', goal: 'Bangun', tasks: [
-              { id: 'T2', title: 'Implementasi', description: 'Bangun fitur', dependsOn: ['T1'], doneCriteria: 'jalan' },
+              { id: 'T2', title: 'Implementasi', description: 'Bangun fitur sesuai dokumen desain dan penutupan status.', dependsOn: ['T1'], doneCriteria: 'jalan' },
+            ],
+          }, {
+            dept: 'qa', goal: 'Verifikasi', tasks: [
+              { id: 'T3', title: 'Verifikasi penutupan', description: 'Periksa bukti dokumen desain dan implementasi.', dependsOn: ['T1', 'T2'], doneCriteria: 'bukti lengkap' },
             ],
           }],
         });
@@ -144,8 +150,8 @@ async function testTerminalProjectClosesWithFailureSummary() {
     };
     const { engine } = makeEngine(store, llm);
     const res = await engine.createTask({
-      title: 'Proyek penutupan',
-      description: 'proyek uji penutupan status besar kompleks',
+      title: 'Uji penutupan status proyek besar kompleks',
+      description: 'Susun dokumen desain dan implementasi untuk menguji penutupan status proyek besar kompleks',
       mode: 'project',
     });
     mapFixtureCoverage(engine, store, res.id);
@@ -214,13 +220,17 @@ async function testRetryEscalatedReopensDependents() {
       const sys = String(messages?.[0]?.content || '');
       if (isPlanPrompt(sys)) {
         return JSON.stringify({
-          summary: 'Proyek dependensi eskalasi',
+          summary: 'Uji reopen rantai tugas dependen setelah eskalasi diperbaiki.',
           questions: [], assumptions: [], risks: [], order: [], askConfirmation: true, agreement: 'ok',
           divisions: [{
-            dept: 'engineering', goal: 'g', tasks: [
-              { id: 'T1', title: 'Tahap Satu', description: 'A', dependsOn: [], doneCriteria: 'ok' },
-              { id: 'T2', title: 'Tahap Dua', description: 'B', dependsOn: ['T1'], doneCriteria: 'ok' },
-              { id: 'T3', title: 'Tahap Tiga', description: 'C', dependsOn: ['T2'], doneCriteria: 'ok' },
+            dept: 'engineering', goal: 'Rantai dependen', tasks: [
+              { id: 'T1', title: 'Tahap Satu', description: 'Siapkan dasar pekerjaan sebelum uji reopen rantai dependen.', dependsOn: [], doneCriteria: 'ok' },
+              { id: 'T2', title: 'Tahap Dua', description: 'Uji reopen dan perbaikan tugas dependen setelah eskalasi.', dependsOn: ['T1'], doneCriteria: 'ok' },
+              { id: 'T3', title: 'Tahap Tiga', description: 'Selesaikan pemeriksaan akhir rantai dependen yang di-reopen.', dependsOn: ['T2'], doneCriteria: 'ok' },
+            ],
+          }, {
+            dept: 'qa', goal: 'Verifikasi', tasks: [
+              { id: 'T4', title: 'Verifikasi reopen', description: 'Periksa bukti reopen dan dependensi yang dibuka kembali.', dependsOn: ['T3'], doneCriteria: 'ok' },
             ],
           }],
         });
@@ -228,7 +238,7 @@ async function testRetryEscalatedReopensDependents() {
       return JSON.stringify({ department: 'engineering' });
     };
     const { engine } = makeEngine(store, llm);
-    const res = await engine.createTask({ title: 'Proyek reopen', description: 'uji reopen dependen', mode: 'project' });
+    const res = await engine.createTask({ title: 'Uji reopen dependen', description: 'Uji reopen rantai tugas dependen setelah eskalasi diperbaiki', mode: 'project' });
     mapFixtureCoverage(engine, store, res.id);
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     engine.processTask = async () => {};
@@ -380,7 +390,13 @@ async function testFullPlanAndReportReadable() {
           order: ['Langkah 1', 'Langkah 2', 'Langkah 3'], askConfirmation: true, agreement: 'ok',
           divisions: [{
             dept: 'engineering', goal: 'Bangun ' + longNote.slice(0, 500),
-            tasks: [{ id: 'T1', title: 'Implementasi inti', description: longNote, dependsOn: [], doneCriteria: 'Semua fitur jalan' }],
+            tasks: [{ id: 'T1', title: 'Implementasi inti',
+              description: 'Uji implementasi inti sesuai rencana panjang ini.\n' + longNote,
+              dependsOn: [], doneCriteria: 'Semua fitur jalan' }],
+          }, {
+            dept: 'qa', goal: 'Verifikasi', tasks: [
+              { id: 'T2', title: 'Verifikasi rencana panjang', description: 'Periksa bukti implementasi inti dan kelengkapan rencana panjang.', dependsOn: ['T1'], doneCriteria: 'bukti lengkap' },
+            ],
           }],
         });
       }
@@ -388,7 +404,7 @@ async function testFullPlanAndReportReadable() {
       return JSON.stringify({ department: 'engineering' });
     };
     const { engine } = makeEngine(store, llm);
-    const res = await engine.createTask({ title: 'Proyek rencana panjang', description: 'proyek uji rencana panjang', mode: 'project' });
+    const res = await engine.createTask({ title: 'Uji rencana panjang', description: 'Uji implementasi inti sesuai rencana panjang', mode: 'project' });
 
     const p = store.get().projects.find((x) => x.id === res.id);
     assert.ok(String(p.planText || '').length > 1200, 'planText tersimpan utuh (>1200 char), aktual=' + String(p.planText || '').length);

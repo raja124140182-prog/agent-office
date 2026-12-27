@@ -38,9 +38,19 @@ function mockEngine(store) {
     const sys = String(messages?.[0]?.content || '');
     if (sys.includes('rencana proyek')) {
       return JSON.stringify({
-        summary: 'Rencana uji', questions: [], assumptions: [],
-        divisions: [{ dept: 'engineering', goal: 'g', tasks: [{ title: 'T1', description: 'd', dependsOn: [], doneCriteria: 'ok' }] }],
-        order: [], risks: [], askConfirmation: true, agreement: 'ok',
+        summary: 'Buat web pemesanan makanan untuk client dan pengguna.',
+        questions: [], assumptions: [],
+        divisions: [
+          { dept: 'engineering', goal: 'Halaman pemesanan', tasks: [
+            { id: 'T1', title: 'Form pemesanan makanan',
+              description: 'Buat halaman web untuk client/pengguna agar bisa memesan makanan melalui form pesanan.',
+              dependsOn: [], doneCriteria: 'Halaman web dan form pesanan makanan dapat diuji.' },
+          ] },
+          { dept: 'qa', goal: 'Verifikasi read-only', tasks: [
+            { id: 'T2', title: 'Verifikasi pemesanan', description: 'Periksa bukti halaman web dan pesanan makanan.', dependsOn: ['T1'], doneCriteria: 'Bukti terverifikasi.' },
+          ] },
+        ],
+        order: ['Engineering', 'QA'], risks: [], askConfirmation: true, agreement: 'ok',
       });
     }
     return '{"department":"engineering"}';

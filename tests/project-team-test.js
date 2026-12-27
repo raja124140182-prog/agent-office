@@ -34,7 +34,9 @@ function plan({ audio = false, divisions = null } = {}) {
     questions: [], assumptions: [], checklist: checklist(),
     divisions: divisions || [
       { dept: 'engineering', goal: 'Implementasi inti', tasks: [
-        { id: 'T1', title: audio ? 'Buat audio dan musik produk' : 'Implementasi backend API', description: audio ? 'Buat soundtrack, SFX, dan audio produk.' : 'Buat backend API untuk data aplikasi.', dependsOn: [], doneCriteria: 'Perubahan konkret dan bisa diverifikasi.' },
+        { id: 'T1', title: audio ? 'Buat audio dan musik produk' : 'Implementasi backend API',
+          description: audio ? 'Buat soundtrack, SFX, dan musik untuk audio produk.' : 'Buat backend API sederhana untuk data pengguna tanpa login dan tanpa akun.',
+          dependsOn: [], doneCriteria: 'Perubahan konkret dan bisa diverifikasi.' },
       ] },
       { dept: 'qa', goal: 'QA read-only', tasks: [
         { id: 'T2', title: 'Verifikasi hasil dan bukti', description: 'Periksa bukti dan kriteria terhadap spesifikasi bersama.', dependsOn: ['T1'], doneCriteria: 'Temuan QA dan hasil verifikasi jelas.' },
@@ -61,7 +63,7 @@ async function createProject(engine, store, { audio = false } = {}) {
   for (let i = 0; i < 200; i++) {
     const p = store.get().projects.find((x) => x.id === result.id);
     if (p?.plan && p?.team) {
-      if (!audio) mapFixtureCoverage(engine, store, result.id);
+      mapFixtureCoverage(engine, store, result.id);
       return store.get().projects.find((x) => x.id === result.id);
     }
     await new Promise((r) => setImmediate(r));
@@ -121,7 +123,7 @@ async function main() {
       assert.equal(p.team.ownerless[0].missingCapability, 'Audio/musik/SFX');
       assert.equal(p.team.proposals[0].headId, 'kai');
       assert.match(p.team.proposals[0].message, /BAGIAN TANPA PEMILIK/);
-      await assert.rejects(() => engine.confirmProject(p.id, { confirm: true, acceptAssumptions: true }), /belum boleh jalan/i);
+      await assert.rejects(() => engine.confirmProject(p.id, { confirm: true, acceptAssumptions: true }), /tanpa pemilik\/capability yang jelas|Tugas divisi belum dibuat/i);
       assert.equal(iso.store.get().tasks.length, 0, 'tidak ada tugas saat tim ditahan');
       assert.equal(workerCalls, 0, 'tidak ada model anggota dipanggil');
       assert.ok(iso.store.get().messages.some((m) => /Usul anggota dari kepala divisi/.test(m.text || '')));

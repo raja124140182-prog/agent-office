@@ -67,15 +67,19 @@ async function main() {
       const sys = String(messages?.[0]?.content || '');
       if (sys.includes('rencana proyek')) {
         return JSON.stringify({
-          summary: 'Aplikasi todo sederhana dengan web UI.',
+          summary: 'Aplikasi todo web lengkap dengan frontend, backend sederhana, penyimpanan data, dan pengujian.',
           questions: ['Apakah perlu login pengguna?', 'Apa tenggatnya?'],
           assumptions: ['Versi awal tanpa login.', 'Tenggat fleksibel.'],
           divisions: [
             { dept: 'engineering', goal: 'Bangun aplikasi', tasks: [
-              { title: '[engineering] Implementasi todo app', description: 'Buat struktur app, CRUD todo, simpan data lokal.', dependsOn: [], doneCriteria: 'Fitur CRUD jalan.' }
+              { id: 'T1', title: '[engineering] Implementasi todo app',
+                description: 'Bangun aplikasi todo web lengkap: buat frontend form todo, backend sederhana dengan CRUD, dan penyimpanan data lokal.',
+                dependsOn: [], doneCriteria: 'Fitur CRUD jalan dan data tersimpan.' }
             ]},
             { dept: 'qa', goal: 'Uji aplikasi', tasks: [
-              { title: '[qa] Uji todo app', description: 'Uji tambah/edit/hapus/selesai.', dependsOn: ['[engineering] Implementasi todo app'], doneCriteria: 'Kasus utama lulus.' }
+              { id: 'T2', title: '[qa] Uji todo app',
+                description: 'Uji tambah/edit/hapus/selesai dan lakukan pengujian hasil aplikasi todo web.',
+                dependsOn: ['T1'], doneCriteria: 'Kasus utama lulus.' }
             ]}
           ],
           order: ['Engineering implementasi', 'QA uji'],
@@ -92,7 +96,7 @@ async function main() {
 
     const res = await engine.createTask({
       title: 'Bangun aplikasi todo web lengkap',
-      description: 'Buat proyek aplikasi todo web dengan frontend, backend sederhana, penyimpanan data, dan pengujian. Ini proyek multi divisi.',
+      description: 'Buat proyek aplikasi todo web dengan frontend, backend sederhana, penyimpanan data, dan pengujian.',
       mode: 'project',
     });
 
@@ -159,11 +163,11 @@ async function main() {
       const sys = String(messages?.[0]?.content || '');
       if (sys.includes('rencana proyek')) {
         return JSON.stringify({
-          summary: 'Proyek dua tahap',
+          summary: 'Bangun modul A lalu uji hasilnya pada tahap B.',
           questions: [], assumptions: [],
           divisions: [
-            { dept: 'engineering', goal: 'A', tasks: [{ title: 'Task A', description: 'Kerjakan A', dependsOn: [], doneCriteria: 'A selesai' }] },
-            { dept: 'qa', goal: 'B', tasks: [{ title: 'Task B', description: 'Uji setelah A', dependsOn: ['Task A'], doneCriteria: 'B selesai' }] }
+            { dept: 'engineering', goal: 'A', tasks: [{ id: 'T1', title: 'Task A', description: 'Buat modul A dan hasilkan data awal.', dependsOn: [], doneCriteria: 'A selesai' }] },
+            { dept: 'qa', goal: 'B', tasks: [{ id: 'T2', title: 'Task B', description: 'Uji hasil modul A setelah selesai.', dependsOn: ['T1'], doneCriteria: 'B selesai' }] }
           ],
           order: ['A','B'], risks: [], askConfirmation: true, agreement: 'ok'
         });
@@ -172,7 +176,7 @@ async function main() {
     };
     const tools = new Toolbox(store);
     const engine = new AgentEngine({ store, llm, tools });
-    const res = await engine.createTask({ title: 'Proyek depends', description: 'proyek uji dependensi', mode: 'project' });
+    const res = await engine.createTask({ title: 'Bangun modul A lalu uji hasilnya', description: 'Buat modul A lalu uji hasilnya', mode: 'project' });
     mapFixtureCoverage(engine, store, res.id, (tasks) => tasks.find((task) => task.title === 'Task A'));
     const confirmed = await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const st = store.get();
@@ -208,10 +212,11 @@ async function main() {
       const sys = String(messages?.[0]?.content || '');
       if (sys.includes('rencana proyek')) {
         return JSON.stringify({
-          summary: 'Proyek gagal', questions: [], assumptions: [],
+          summary: 'Buat modul A lalu uji hasilnya; kegagalan pendahulu menghentikan uji.',
+          questions: [], assumptions: [],
           divisions: [
-            { dept: 'engineering', goal: 'A', tasks: [{ title: 'Task A', description: 'A', dependsOn: [], doneCriteria: 'ok' }] },
-            { dept: 'qa', goal: 'B', tasks: [{ title: 'Task B', description: 'B', dependsOn: ['Task A'], doneCriteria: 'ok' }] }
+            { dept: 'engineering', goal: 'A', tasks: [{ id: 'T1', title: 'Task A', description: 'Buat modul A dan hasilkan data awal.', dependsOn: [], doneCriteria: 'ok' }] },
+            { dept: 'qa', goal: 'B', tasks: [{ id: 'T2', title: 'Task B', description: 'Uji hasil modul A setelah selesai.', dependsOn: ['T1'], doneCriteria: 'ok' }] }
           ],
           order: [], risks: [], askConfirmation: true, agreement: 'ok'
         });
@@ -220,7 +225,7 @@ async function main() {
     };
     const tools = new Toolbox(store);
     const engine = new AgentEngine({ store, llm, tools });
-    const res = await engine.createTask({ title: 'Proyek dep fail', description: 'uji dep gagal', mode: 'project' });
+    const res = await engine.createTask({ title: 'Buat modul A lalu uji hasilnya', description: 'Buat modul A lalu uji hasilnya', mode: 'project' });
     mapFixtureCoverage(engine, store, res.id, (tasks) => tasks.find((task) => task.title === 'Task A'));
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const a = store.get().tasks.find((t)=>t.title==='Task A');
@@ -240,8 +245,16 @@ async function main() {
       const sys = String(messages?.[0]?.content || '');
       if (sys.includes('rencana proyek')) {
         return JSON.stringify({
-          summary: 'Proyek delegasi', questions: [], assumptions: [],
-          divisions: [{ dept: 'engineering', goal: 'Kerja', tasks: [{ title: 'Task Utama', description: 'Kerjakan', dependsOn: [], doneCriteria: 'ok' }] }],
+          summary: 'Bangun modul utama lalu delegasikan pemeriksaan detail.',
+          questions: [], assumptions: [],
+          divisions: [
+            { dept: 'engineering', goal: 'Kerja', tasks: [
+              { id: 'T1', title: 'Task Utama', description: 'Bangun modul utama dan siapkan pemeriksaan detail untuk didelegasikan.', dependsOn: [], doneCriteria: 'ok' },
+            ] },
+            { dept: 'qa', goal: 'Verifikasi', tasks: [
+              { id: 'T2', title: 'Verifikasi modul utama', description: 'Periksa hasil modul utama dan bukti pemeriksaan detail.', dependsOn: ['T1'], doneCriteria: 'ok' },
+            ] },
+          ],
           order: [], risks: [], askConfirmation: true, agreement: 'ok'
         });
       }
@@ -268,7 +281,7 @@ async function main() {
     // prevent real tool side effects; delegate is handled by engine special-case
     const engine = new AgentEngine({ store, llm, tools });
 
-    const res = await engine.createTask({ title: 'Proyek delegasi', description: 'uji delegasi proyek', mode: 'project' });
+    const res = await engine.createTask({ title: 'Bangun modul utama lalu delegasi pemeriksaan detail', description: 'Bangun modul utama dan delegasikan pemeriksaan detail.', mode: 'project' });
     mapFixtureCoverage(engine, store, res.id, (tasks) => tasks.find((task) => task.title === 'Task Utama'));
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const main = store.get().tasks.find((t)=>t.title==='Task Utama');
@@ -305,13 +318,21 @@ async function main() {
     llm.chat = async (messages) => {
       const sys = String(messages?.[0]?.content || '');
       if (sys.includes('rencana proyek')) {
-        return JSON.stringify({ summary:'s', questions:[], assumptions:[], divisions:[{dept:'engineering',goal:'g',tasks:[{title:'T1',description:'d',dependsOn:[],doneCriteria:'ok'}]}], order:[], risks:[], askConfirmation:true, agreement:'ok' });
+        return JSON.stringify({
+          summary: 'Bangun modul eksekusi lalu verifikasi hasilnya.',
+          questions: [], assumptions: [],
+          divisions: [
+            { dept: 'engineering', goal: 'g', tasks: [{ id: 'T1', title: 'Modul eksekusi', description: 'Bangun modul eksekusi dan siapkan hasil untuk verifikasi.', dependsOn: [], doneCriteria: 'ok' }] },
+            { dept: 'qa', goal: 'Verifikasi', tasks: [{ id: 'T2', title: 'Verifikasi hasil', description: 'Periksa bukti hasil modul eksekusi.', dependsOn: ['T1'], doneCriteria: 'ok' }] },
+          ],
+          order: [], risks: [], askConfirmation: true, agreement: 'ok',
+        });
       }
       return '{"department":"engineering"}';
     };
     const tools = new Toolbox(store);
     const engine = new AgentEngine({ store, llm, tools });
-    const res = await engine.createTask({ title: 'Proyek eksekusi', description: 'uji feedback executing', mode: 'project' });
+    const res = await engine.createTask({ title: 'Bangun modul eksekusi lalu verifikasi hasil', description: 'Bangun modul eksekusi dan verifikasi hasilnya', mode: 'project' });
     mapFixtureCoverage(engine, store, res.id);
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const before = store.get().projects.find((p)=>p.id===res.id);

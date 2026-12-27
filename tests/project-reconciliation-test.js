@@ -99,7 +99,7 @@ try {
     summary: 'Build a small catalogue with a verifiable project deliverable.',
     divisions: [
       { dept: 'engineering', goal: 'Build the catalogue', tasks: [{ id: 'P1', title: 'Build a small catalogue', description: 'Build a small catalogue.', doneCriteria: 'A catalogue output and a passing check are recorded.', requirementIds: spec.active.map((item) => item.id) }] },
-      { dept: 'qa', goal: 'Read-only review', tasks: [{ id: 'P2', title: 'Review catalogue evidence', description: 'Review the catalogue output and test evidence.', doneCriteria: 'Evidence review is recorded.' }] },
+      { dept: 'qa', goal: 'Read-only review', tasks: [{ id: 'P2', title: 'Review catalogue evidence', description: 'Review the catalogue output and test evidence.', doneCriteria: 'Evidence review is recorded.', verificationIds: spec.active.map((item) => item.id) }] },
     ],
     checklist: { type: 'generic', items: [] }, assumptions: [], questions: [],
   };

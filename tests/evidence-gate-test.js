@@ -215,9 +215,19 @@ async function main() {
   await test('rencana >4 tugas/divisi tak terpotong & QA otomatis bergantung pada semua Engineering', async () => {
     const { dir, store } = createIsolatedStore('ao-gate-qa-dep-');
     try {
-      const engTasks = Array.from({ length: 8 }, (_, i) => ({
+      const engDescriptions = [
+        'Siapkan backend SQLite untuk menyimpan data aplikasi.',
+        'Bangun form kontak pada halaman utama.',
+        'Kirim pesan tes melalui form kontak dan simpan ke SQLite.',
+        'Ambil screenshot tampilan form kontak setelah pesan terkirim.',
+        'Periksa read-back data pesan dari SQLite.',
+        'Rapikan validated input pada form kontak.',
+        'Catat hasil pengujian pesan tes dan lampirkan screenshot.',
+        'Kumpulkan seluruh bukti backend, form, pesan, dan screenshot untuk QA.',
+      ];
+      const engTasks = engDescriptions.map((description, i) => ({
         id: `T${i + 1}`, title: `Engineering ${i + 1}`,
-        description: `Langkah ${i + 1}`, dependsOn: i ? [`T${i}`] : [], doneCriteria: 'bukti',
+        description, dependsOn: i ? [`T${i}`] : [], doneCriteria: 'bukti',
       }));
       const planJson = JSON.stringify({
         summary: 'Perbaikan Studio Arunika',

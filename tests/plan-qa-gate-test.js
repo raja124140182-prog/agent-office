@@ -21,6 +21,7 @@ const { createIsolatedStore, cleanupIsolatedStore } = require('./helpers/isolate
 const { AgentEngine } = require('../lib/engine');
 const { LLMClient } = require('../lib/ollama');
 const { Toolbox } = require('../lib/tools');
+const ProjectSpec = require('../lib/project-spec');
 
 const ROOT = path.resolve(__dirname, '..');
 const REAL_STATE = path.resolve(process.env.AGENT_OFFICE_DATA_DIR || path.join(ROOT, 'data'), 'state.json');
@@ -70,10 +71,16 @@ function vaguePlan() {
   });
 }
 
-/** Rencana lengkap: lolos gerbang QA rencana (checklist terputuskan, ada QA, kriteria jelas). */
-function completePlan() {
+/**
+ * Rencana lengkap: lolos gerbang QA rencana (checklist terputuskan, ada QA,
+ * kriteria jelas, pemetaan requirementIds produksi / verificationIds QA eksplisit).
+ * Requirement IDs diisi dari currentSpec aktif yang diuji (bukan auto-mapping).
+ */
+function completePlan(activeIds = []) {
+  const first = [activeIds[0] || 'req-1'];
+  const second = [activeIds[1] || activeIds[0] || 'req-1'];
   return JSON.stringify({
-    summary: 'Website profil client dengan backend SQLite untuk menyimpan pesan kontak.',
+    summary: 'Website profil client dengan backend penyimpan pesan kontak.',
     questions: [],
     assumptions: ['Tanpa login pengguna di versi awal.'],
     divisions: [
@@ -82,18 +89,21 @@ function completePlan() {
           id: 'T1', title: 'Backend penyimpan pesan kontak untuk pengguna',
           description: 'Buat backend untuk website profil client. Simpan pesan kontak pengguna di database. Tanpa login pengguna.',
           dependsOn: [], doneCriteria: 'POST 200/201 + baris tersimpan terbaca lewat SELECT read-back.',
+          requirementIds: first,
         },
         {
           id: 'T2', title: 'Website profil client + form kontak',
-          description: 'Buat website profil client dengan form kontak untuk pengguna, tanpa login pengguna.',
+          description: 'Buat website profil client dengan form kontak untuk pengguna, tanpa login pengguna. Form memvalidasi pesan kontak sebelum disimpan.',
           dependsOn: ['T1'], doneCriteria: 'File berubah dan form terhubung endpoint.',
+          requirementIds: second,
         },
       ] },
       { dept: 'qa', goal: 'Verifikasi bukti read-only', tasks: [
         {
           id: 'T3', title: 'Verifikasi bukti nyata read-only',
-          description: 'Lengkapi tujuan, QA, kriteria selesai, dan putuskan checklist. Periksa isi diff, output tes, bukti POST/SELECT tahap sebelumnya.',
+          description: 'Periksa isi diff, output tes, dan bukti tahap sebelumnya terhadap requirement aktif.',
           dependsOn: ['T1', 'T2'], doneCriteria: 'Semua bukti tahap sebelumnya terverifikasi PASS.',
+          verificationIds: [...new Set([...first, ...second])],
         },
       ] },
     ],
@@ -103,6 +113,65 @@ function completePlan() {
     askConfirmation: true,
     agreement: 'Rencana siap dikonfirmasi.',
   });
+}
+
+/** Baca requirement aktif dari blok CURRENT_SPEC pada prompt Nova (sumber tunggal). */
+function activeIdsFromPrompt(messages) {
+  const text = (Array.isArray(messages) ? messages : []).map((m) => String(m?.content || '')).join('\n');
+  const marker = text.lastIndexOf('CURRENT_SPEC');
+  const start = marker >= 0 ? text.indexOf('{', marker) : -1;
+  if (start < 0) return [];
+  let depth = 0, inStr = false, esc = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') { inStr = true; continue; }
+    if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (!depth) {
+        try {
+          return (JSON.parse(text.slice(start, i + 1)).requirements || [])
+            .filter((item) => item.status === 'active').map((item) => item.id);
+        } catch { return []; }
+      }
+    }
+  }
+  return [];
+}
+
+function draftProject(brief, title = 'Proyek Uji Coverage') {
+  const spec = ProjectSpec.buildCurrentSpec(brief, [], 1);
+  return {
+    id: 'proj-cov-1', title, prompt: brief, originalBrief: brief, revisions: [],
+    currentSpecVersion: 1, currentSpec: spec, status: 'waiting_confirm',
+    plan: null, taskIds: [], feedback: [],
+  };
+}
+
+/** Jalankan pipeline nyata: normalize → sharedSpec → qaReviewPlan → auditFinalSpecification. */
+function reviewDraft(iso, project, rawPlan) {
+  const engine = makeEngine(iso.store, async () => JSON.stringify(rawPlan));
+  const spec = engine.buildFinalSpecification(project);
+  const plan = engine.normalizeProjectPlan(rawPlan, project);
+  plan.specVersion = spec.version;
+  plan.specHash = spec.hash;
+  // Sablon checklist: uji ini memfokuskan coverage/struktur, bukan keputusan checklist.
+  if (rawPlan?.checklist && Array.isArray(rawPlan.checklist.items) && !rawPlan.checklist.items.length) {
+    plan.checklist.items = [];
+  } else {
+    for (const item of plan.checklist.items) item.status = 'included';
+  }
+  plan.sharedSpec = rawPlan?.sharedSpec && Array.isArray(rawPlan.sharedSpec.sections) && !rawPlan.sharedSpec.sections.length
+    ? { sections: [], undecided: [] }
+    : engine.buildSharedSpec(project, plan, rawPlan);
+  for (const section of (plan.sharedSpec.sections || [])) {
+    if (section.status === 'undecided') { section.status = 'defined'; section.content = section.content || 'Keputusan sudah ditinjau dalam fixture ini.'; }
+  }
+  plan.sharedSpec.undecided = [];
+  const qa = engine.qaReviewPlan(project, plan);
+  plan.qaReview = qa;
+  return { engine, spec, plan, qa, audit: engine.auditFinalSpecification(project, plan) };
 }
 
 function makeEngine(store, handler) {
@@ -221,7 +290,7 @@ async function main() {
     const iso = createIsolatedStore('ao-planqa-stale-');
     try {
       const store = iso.store;
-      const engine = makeEngine(store, async () => completePlan());
+      const engine = makeEngine(store, async (messages) => completePlan(activeIdsFromPrompt(messages)));
       const res = await engine.createTask({ title: 'Fixture stale', description: 'Create a local utility and write a report.', mode: 'project' });
       const planned = await waitPlan(store, res.id, (project) => !!project.planQa);
       store.update((state) => {
@@ -255,7 +324,7 @@ async function main() {
         if (/rencana proyek/i.test(sys)) {
           planCalls++;
           prompts.push(String(messages?.[1]?.content || ''));
-          return planCalls === 1 ? vaguePlan() : completePlan();
+          return planCalls === 1 ? vaguePlan() : completePlan(activeIdsFromPrompt(messages));
         }
         if (/Quality Assurance reviewer|QA gate/i.test(sys)) return JSON.stringify({ approved: true, note: 'ok' });
         if (/REFLEKSI SINGKAT/.test(sys)) return JSON.stringify({ pelajaran: [] });
@@ -271,12 +340,12 @@ async function main() {
       assert.equal(store.get().tasks.length, 0);
 
       // Revisi lewat feedback di PROYEK YANG SAMA (bukan proyek baru).
-      const afterFeedback = await engine.confirmProject(res.id, { confirm: false, feedback: 'Lengkapi tujuan, QA, kriteria selesai, dan putuskan checklist.' });
+      const afterFeedback = await engine.confirmProject(res.id, { confirm: false, feedback: 'Tambahkan validasi pesan kontak sebelum disimpan.' });
       assert.equal(afterFeedback.id, res.id, 'proyek sama');
       assert.equal(store.get().projects.length, 1, 'tidak ada proyek duplikat');
       assert.equal(planCalls, 2, 'Nova menyusun ulang sekali');
       assert.match(prompts[1], /CURRENT_SPEC/, 'prompt Nova memakai satu blok CURRENT_SPEC');
-      assert.match(prompts[1], /Lengkapi tujuan, QA, kriteria selesai, dan putuskan checklist/, 'feedback user masuk sebagai requirement aktif di CURRENT_SPEC');
+      assert.match(prompts[1], /validasi pesan kontak sebelum disimpan/, 'feedback user masuk sebagai requirement aktif di CURRENT_SPEC');
       assert.doesNotMatch(prompts[1], /SPESIFIKASI BERSAMA|rencana lama|riwayat chat/i, 'prompt Nova tidak membawa konteks proyek lain/legacy');
       assert.equal(afterFeedback.planQa.approved, true, 'rencana revisi lolos QA: ' + JSON.stringify(afterFeedback.planQa.shortfalls));
       assert.equal(afterFeedback.planQa.shortfalls.length, 0, 'tanpa kekurangan');
@@ -288,7 +357,8 @@ async function main() {
       const tasks = store.get().tasks.filter((t) => t.projectId === res.id);
       assert.equal(tasks.length, 3, 'tugas divisi dibuat (2 engineering + 1 qa)');
       assert.ok(tasks.every((task) => task.specVersion === confirmed.currentSpecVersion), 'setiap task dibekali specVersion terkini');
-      assert.ok(tasks.every((task) => Array.isArray(task.requirementIds) && task.requirementIds.length), 'setiap task membawa requirement IDs');
+      assert.ok(tasks.filter((task) => task.department !== 'qa').every((task) => Array.isArray(task.requirementIds) && task.requirementIds.length), 'tiap tugas produksi membawa requirementIds eksplisit');
+      assert.ok(tasks.filter((task) => task.department === 'qa').every((task) => Array.isArray(task.verificationIds) && task.verificationIds.length && !task.requirementIds.length), 'tugas QA memakai verificationIds, bukan requirementIds');
       assert.equal(store.get().projects.length, 1, 'tetap satu proyek');
       for (const t of tasks) {
         assert.match(String(t.description || ''), /Checklist disetujui/, 'deskripsi memuat checklist disetujui');
@@ -309,7 +379,7 @@ async function main() {
       const store = iso.store;
       const engine = makeEngine(store, async (messages) => {
         const sys = String(messages?.[0]?.content || '');
-        if (/rencana proyek/i.test(sys)) return completePlan();
+        if (/rencana proyek/i.test(sys)) return completePlan(activeIdsFromPrompt(messages));
         return JSON.stringify({ department: 'engineering' });
       });
       const res = await engine.createTask({
@@ -479,6 +549,249 @@ async function main() {
       assert.ok(engine.auditFinalSpecification(beforeConfirm, beforeConfirm.plan).missing.length > 0, 'stored generic plan still fails revision audit: feedback=' + JSON.stringify(beforeConfirm.feedback) + ', summary=' + beforeConfirm.plan.summary + ', divs=' + JSON.stringify(beforeConfirm.plan.divisions));
       await assert.rejects(() => engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true }), /requirement aktif yang belum tercakup/i);
       assert.equal(store.get().tasks.length, 0, 'confirm tetap terblokir walau acceptAssumptions');
+    } finally { cleanupIsolatedStore(iso.dir); }
+  });
+
+  await test('(h) coverage positif: parafrase sinonim/stemming, 2 tugas bersama, negasi dihormati', async () => {
+    const iso = createIsolatedStore('ao-cov-pos-');
+    try {
+      const cases = [
+        {
+          name: 'parafrase sinonim + stemming + negasi berskop',
+          brief: 'Buat situs profil pengguna tanpa login.',
+          divisions: [
+            { dept: 'engineering', goal: 'Tampilkan profil', tasks: [
+              { id: 'T1', title: 'Halaman web profile untuk user/client',
+                description: 'Tampilkan profil pengguna pada halaman situs. Tidak memakai autentikasi.',
+                dependsOn: [], doneCriteria: 'Halaman dapat dibuka dan menampilkan profil tanpa autentikasi.' },
+            ] },
+            { dept: 'qa', goal: 'Verifikasi read-only', tasks: [
+              { id: 'T2', title: 'Periksa profil', description: 'Periksa bukti profil dan ketiadaan autentikasi.',
+                dependsOn: ['T1'], doneCriteria: 'Bukti terverifikasi.' },
+            ] },
+          ],
+        },
+        {
+          name: 'requirement panjang dicakup dua tugas produksi bersama',
+          brief: 'Sediakan website katalog produk dengan pencarian, filter kategori, dan formulir kontak untuk pengguna, tanpa database.',
+          divisions: [
+            { dept: 'engineering', goal: 'Katalog & pencarian', tasks: [
+              { id: 'T1', title: 'Situs katalog produk dengan pencarian dan filter kategori',
+                description: 'Bangun halaman web yang menampilkan daftar produk, pencarian, dan filter kategori.',
+                dependsOn: [], doneCriteria: 'Daftar produk, pencarian, dan filter kategori berfungsi.' },
+              { id: 'T2', title: 'Formulir kontak pengguna tanpa penyimpanan basis data',
+                description: 'Sediakan form kontak bagi pengguna; tidak memakai database atau penyimpanan basisdata.',
+                dependsOn: ['T1'], doneCriteria: 'Form kontak dapat diisi tanpa database.' },
+            ] },
+            { dept: 'qa', goal: 'Verifikasi read-only', tasks: [
+              { id: 'T3', title: 'Periksa katalog & kontak', description: 'Periksa bukti katalog, pencarian, filter, form, dan ketiadaan database.',
+                dependsOn: ['T1', 'T2'], doneCriteria: 'Bukti terverifikasi.' },
+            ] },
+          ],
+        },
+        {
+          name: 'requirement negasi dihormati',
+          brief: 'Bangun aplikasi pencatat tugas di berkas lokal tanpa database dan tanpa login.',
+          divisions: [
+            { dept: 'engineering', goal: 'Pencatat lokal', tasks: [
+              { id: 'T1', title: 'Pencatat tugas pada file lokal',
+                description: 'Simpan daftar tugas ke berkas teks di perangkat lokal. Tanpa database, tanpa login.',
+                dependsOn: [], doneCriteria: 'Berkas lokal terbaca kembali tanpa database/login.' },
+            ] },
+            { dept: 'qa', goal: 'Verifikasi read-only', tasks: [
+              { id: 'T2', title: 'Periksa pencatat lokal', description: 'Periksa bukti file lokal dan ketiadaan database/login.',
+                dependsOn: ['T1'], doneCriteria: 'Bukti terverifikasi.' },
+            ] },
+          ],
+        },
+      ];
+      for (const c of cases) {
+        const project = draftProject(c.brief);
+        const id = project.currentSpec.requirements.filter((r) => r.status === 'active')[0].id;
+        for (const div of c.divisions) {
+          for (const task of div.tasks) {
+            if (div.dept === 'qa') task.verificationIds = [id];
+            else task.requirementIds = [id];
+            task.specVersion = 1;
+          }
+        }
+        const { qa, audit } = reviewDraft(iso, project, {
+          summary: `Rencana kerja realistis untuk: ${c.brief}`,
+          checklist: fullChecklist(['pembayaran', 'admin', 'hosting']),
+          divisions: c.divisions,
+          order: [], risks: [], askConfirmation: true, agreement: 'Setuju?',
+        });
+        assert.equal(audit.missing.length, 0, `${c.name}: audit tanpa requirement belum tercakup: ${JSON.stringify(audit.missing)}`);
+        assert.equal(qa.approved, true, `${c.name}: QA lolos — ${JSON.stringify(qa.shortfalls)}`);
+        assert.equal(qa.uncoveredRequirements.length, 0, `${c.name}: tanpa uncoveredRequirements`);
+        assert.ok(audit.results[0].productionTaskIds.length >= 1 && audit.results[0].matched >= audit.results[0].required,
+          `${c.name}: bukti cakupan terstruktur hadir`);
+      }
+    } finally { cleanupIsolatedStore(iso.dir); }
+  });
+
+  await test('(i) coverage negatif: ID-saja, QA-saja, larangan dilanggar, summary/sharedSpec/checklist-saja, criteria tak tercakup', async () => {
+    const iso = createIsolatedStore('ao-cov-neg-');
+    try {
+      const brief = 'Bangun website profil pengguna dengan formulir kontak tanpa database.';
+      const project = draftProject(brief);
+      const id = project.currentSpec.requirements.filter((r) => r.status === 'active')[0].id;
+      const base = () => ({
+        summary: 'Website profil pengguna dengan formulir kontak tanpa database. Spesifikasi bersama memuat seluruh kebutuhan ini.',
+        checklist: fullChecklist(['pembayaran', 'admin', 'hosting']),
+        order: [], risks: [], askConfirmation: true, agreement: 'Setuju?',
+      });
+      const qa = (task) => ({ id: 'TQ', title: 'Verifikasi read-only', description: 'Periksa bukti tahap produksi.',
+        dependsOn: ['T1'], doneCriteria: 'Bukti terverifikasi.', verificationIds: [id], specVersion: 1 });
+      const production = (overrides) => ({ id: 'T1', title: 'Bagian produksi', description: 'Kerjakan bagian sesuai rencana.',
+        dependsOn: [], doneCriteria: 'Hasil terselesaikan.', requirementIds: [id], specVersion: 1, ...overrides });
+
+      // ID-saja generik: requirementIds benar, isi tugas tidak terkait.
+      const idOnly = reviewDraft(iso, project, { ...base(), divisions: [
+        { dept: 'engineering', goal: 'Umum', tasks: [production({ title: 'Selesaikan pekerjaan umum', description: 'Siapkan dokumen internal dan jadwal rapat.' })] },
+        { dept: 'qa', goal: 'QA', tasks: [qa()] },
+      ] });
+      assert.equal(idOnly.audit.missing.length, 1, 'ID-saja ditolak');
+      assert.ok(idOnly.audit.missing[0].matched < idOnly.audit.missing[0].required, 'bukti matched/required Menunculkan kegagalan');
+      assert.equal(idOnly.qa.approved, false, 'QA menolak ID-saja');
+      assert.ok(idOnly.qa.uncoveredRequirements.length, 'uncoveredRequirements terisi');
+
+      // QA-saja yang memetakan requirement: bukan bukti produksi.
+      const qaOnly = reviewDraft(iso, project, { ...base(), divisions: [
+        { dept: 'engineering', goal: 'Umum', tasks: [production({ requirementIds: [] })] },
+        { dept: 'qa', goal: 'QA', tasks: [{ ...qa(), requirementIds: [id] }] },
+      ] });
+      assert.equal(qaOnly.audit.missing.length, 1, 'QA-saja tidak menutup coverage');
+      assert.equal(qaOnly.qa.approved, false, 'QA menolak pemetaan requirementIds di tugas QA');
+
+      // Larangan dilanggar: tugas memakai database padahal requirement tanpa database.
+      const forbidden = reviewDraft(iso, project, { ...base(), divisions: [
+        { dept: 'engineering', goal: 'Data', tasks: [production({
+          title: 'Website profil pengguna dengan form kontak',
+          description: 'Buat website profil pengguna, form kontak, dan simpan data di database.',
+        })] },
+        { dept: 'qa', goal: 'QA', tasks: [qa()] },
+      ] });
+      assert.equal(forbidden.audit.missing[0].polarityConflict, true, 'konflik polaritas/larangan terdeteksi');
+      assert.equal(forbidden.qa.approved, false, 'QA menolak tugas yang memakai hal dilarang');
+
+      // Summary/sharedSpec/checklist-saja: isi tugas produksi generik.
+      const metaOnly = reviewDraft(iso, project, { ...base(), divisions: [
+        { dept: 'engineering', goal: 'Umum', tasks: [production({ title: 'Implementasi umum', description: 'Ikuti spesifikasi bersama pada proyek ini.' })] },
+        { dept: 'qa', goal: 'QA', tasks: [qa()] },
+      ] });
+      assert.ok(metaOnly.plan.sharedSpec.sections.length, 'sharedSpec memang berisi');
+      assert.equal(metaOnly.audit.missing.length, 1, 'summary/sharedSpec/checklist tidak dihitung sebagai cakupan');
+      assert.equal(metaOnly.qa.approved, false);
+
+      // Acceptance criteria requirement tidak tercakup tugas mana pun.
+      const critBrief = 'Uji idempotency 10x pada endpoint pembayaran.';
+      const critProject = draftProject(critBrief);
+      const critId = critProject.currentSpec.requirements.filter((r) => r.status === 'active')[0].id;
+      const critBase = { ...base(), checklist: fullChecklist(['pembayaran', 'admin', 'hosting']) };
+      const critPlan = (description) => ({
+        ...critBase,
+        divisions: [
+          { dept: 'engineering', goal: 'Uji', tasks: [{
+            id: 'T1', title: 'Uji endpoint pembayaran', description,
+            dependsOn: [], doneCriteria: 'Pengujian selesai.', requirementIds: [critId], specVersion: 1,
+          }] },
+          { dept: 'qa', goal: 'QA', tasks: [{ ...qa(), verificationIds: [critId] }] },
+        ],
+      });
+      const critUnmet = reviewDraft(iso, critProject, critPlan('Jalankan beberapa percobaan pada endpoint pembayaran.'));
+      assert.equal(critUnmet.audit.results[0].unmetCriteria.length > 0, true, 'criteria tak tercakup terdeteksi');
+      assert.equal(critUnmet.qa.approved, false, 'criteria tak tercakup memblokir QA');
+      const critMet = reviewDraft(iso, critProject, critPlan('Uji idempotency 10x pada endpoint pembayaran dengan 10x percobaan.'));
+      assert.equal(critMet.qa.approved, true, 'criteria tercakup → lolos: ' + JSON.stringify(critMet.qa.shortfalls));
+    } finally { cleanupIsolatedStore(iso.dir); }
+  });
+
+  await test('(j) struktur yang memblokir QA: divisi, QA, checklist/sharedSpec, planId, dependensi, siklus, owner/capability', async () => {
+    const iso = createIsolatedStore('ao-cov-struct-');
+    try {
+      const brief = 'Buat halaman profil pengguna tanpa login.';
+      const project = draftProject(brief);
+      const id = project.currentSpec.requirements.filter((r) => r.status === 'active')[0].id;
+      const prod = (overrides = {}) => ({
+        id: 'T1', title: 'Halaman web profil pengguna',
+        description: 'Tampilkan profil pengguna pada halaman situs tanpa login.',
+        dependsOn: [], doneCriteria: 'Halaman menampilkan profil tanpa login.',
+        requirementIds: [id], specVersion: 1, ...overrides,
+      });
+      const goodQa = () => ({
+        id: 'TQ', title: 'Verifikasi read-only', description: 'Periksa bukti profil.',
+        dependsOn: ['T1'], doneCriteria: 'Bukti terverifikasi.', verificationIds: [id], specVersion: 1,
+      });
+      const plan = (divisions, extra = {}) => ({
+        summary: 'Rencana kerja untuk halaman profil pengguna tanpa login.',
+        checklist: fullChecklist(['pembayaran', 'admin', 'hosting']),
+        divisions, order: [], risks: [], askConfirmation: true, agreement: 'Setuju?', ...extra,
+      });
+      const cases = [
+        ['divisi tidak dikenal', plan([
+          { dept: 'marketing', goal: 'x', tasks: [prod()] },
+          { dept: 'qa', goal: 'x', tasks: [goodQa()] },
+        ]), 'plan-warning~Divisi tidak dikenal'],
+        ['tanpa divisi QA', plan([{ dept: 'engineering', goal: 'x', tasks: [prod()] }]), 'qa-division'],
+        ['checklist kosong', plan([
+          { dept: 'engineering', goal: 'x', tasks: [prod()] },
+          { dept: 'qa', goal: 'x', tasks: [goodQa()] },
+        ], { checklist: { type: 'general', items: [] } }), 'checklist'],
+        ['sharedSpec kosong', plan([
+          { dept: 'engineering', goal: 'x', tasks: [prod()] },
+          { dept: 'qa', goal: 'x', tasks: [goodQa()] },
+        ], { sharedSpec: { sections: [], undecided: [] } }), 'shared-spec'],
+        ['planId kosong', plan([
+          { dept: 'engineering', goal: 'x', tasks: [prod({ id: '' })] },
+          { dept: 'qa', goal: 'x', tasks: [goodQa()] },
+        ]), 'plan-id|plan-warning'],
+        ['planId duplikat', plan([
+          { dept: 'engineering', goal: 'x', tasks: [prod(), prod({ id: 'T1', title: 'Tugas kedua' })] },
+          { dept: 'qa', goal: 'x', tasks: [goodQa()] },
+        ]), 'plan-id|plan-warning'],
+        ['dependensi bukan planId resmi', plan([
+          { dept: 'engineering', goal: 'x', tasks: [prod({ dependsOn: ['Halaman web profil pengguna'] })] },
+          { dept: 'qa', goal: 'x', tasks: [goodQa()] },
+        ]), 'dependency-ref|plan-warning'],
+        ['self-dependency', plan([
+          { dept: 'engineering', goal: 'x', tasks: [prod({ id: 'T1', dependsOn: ['T1'] })] },
+          { dept: 'qa', goal: 'x', tasks: [goodQa()] },
+        ]), 'dependency-self|plan-warning'],
+        ['siklus dependensi', plan([
+          { dept: 'engineering', goal: 'x', tasks: [prod({ id: 'T1', dependsOn: ['T2'] }), prod({ id: 'T2', title: 'Tugas dua', dependsOn: ['T1'] })] },
+          { dept: 'qa', goal: 'x', tasks: [{ ...goodQa(), dependsOn: [] }] },
+        ]), 'dependency-cycle|plan-warning'],
+        ['peringatan rencana belum ditangani', plan([
+          { dept: 'engineering', goal: 'x', tasks: [prod()] },
+          { dept: 'qa', goal: 'x', tasks: [goodQa()] },
+        ], { warnings: ['Keputusan platform belum ditangani'] }), 'plan-warning'],
+        ['tugas tanpa deskripsi/doneCriteria', plan([
+          { dept: 'engineering', goal: 'x', tasks: [prod({ description: '', doneCriteria: '' })] },
+          { dept: 'qa', goal: 'x', tasks: [goodQa()] },
+        ]), 'task-description|deliverable'],
+        ['bagian produksi tanpa pemilik/capability', plan([
+          { dept: 'engineering', goal: 'x', tasks: [prod({
+            title: 'Integrasi audio/musik pada halaman profil',
+            description: 'Tampilkan profil pengguna tanpa login dan tambahkan audio/musik latar.',
+          })] },
+          { dept: 'qa', goal: 'x', tasks: [goodQa()] },
+        ]), 'owner-capability'],
+      ];
+      for (const [name, raw, keys] of cases) {
+        const { qa } = reviewDraft(iso, project, raw);
+        const allowed = keys.split('|');
+        assert.equal(qa.approved, false, `${name}: QA harus menolak`);
+        assert.ok(qa.shortfalls.some((s) => allowed.some((entry) => {
+          const [key, pattern] = entry.split('~');
+          return s.key === key && (!pattern || new RegExp(pattern).test(s.reason));
+        })), `${name}: shortfall ${allowed.join('/')} hadir, aktual=${JSON.stringify(qa.shortfalls)}`);
+      }
+      const ok = reviewDraft(iso, project, plan([
+        { dept: 'engineering', goal: 'x', tasks: [prod()] },
+        { dept: 'qa', goal: 'x', tasks: [goodQa()] },
+      ]));
+      assert.equal(ok.qa.approved, true, 'kontrol struktur bersih lolos QA: ' + JSON.stringify(ok.qa.shortfalls));
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 

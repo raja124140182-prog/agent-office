@@ -115,7 +115,7 @@ function planFromPrompt(messages, extra = {}) {
     description: `Periksa hasil terhadap requirement aktif: ${active.map((item) => item.text).join(' | ')}`,
     dependsOn: tasks.map((task) => task.id),
     doneCriteria: 'Setiap requirement aktif diperiksa dengan bukti yang cocok untuk tipe deliverable.',
-    requirementIds: active.map((item) => item.id),
+    verificationIds: active.map((item) => item.id),
   };
   return JSON.stringify({
     summary: `Rencana kerja untuk ${active.length} requirement aktif sesuai CURRENT_SPEC.`,

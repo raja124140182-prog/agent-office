@@ -76,15 +76,21 @@ function planRevisi() {
     })),
     divisions: [
       { dept: 'engineering', goal: 'Backend + frontend Kana Cafe sesuai revisi', tasks: [
-        { id: 'T1', title: 'Backend SQLite menu/pesanan/pembayaran + idempotency key', description: 'Buat web Kana Cafe dengan backend SQLite dan form kontak. Node.js + SQLite, POST menu/pesanan/pembayaran, idempotency key khusus anti pembayaran berlipat klik terus.', dependsOn: [], doneCriteria: 'POST 200/201 + body respons + SELECT read-back; tes 10x key sama tidak berlipat SELECT COUNT.' },
-        { id: 'T2', title: 'Admin login + kelola menu/pesanan', description: 'Login admin pemilik, admin menu/harga tambah/edit/hapus + admin pesanan/pembayaran verifikasi terima/tolak, tersimpan SQLite tampil di web. Website untuk dijual.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti POST/GET admin + tampil di web.' },
-        { id: 'T3', title: 'Halaman pembeli responsif + barcode statis', description: 'Web Kana Cafe responsif tab/PC/laptop/Android/iOS. Pembeli tambah pesanan sendiri, nomor meja/nama, stok habis, riwayat, status pending/diterima/ditolak, bukti pembayaran foto. Pembayaran barcode STATIS, pembeli masukkan total manual sendiri, bukan QRIS dinamis/tanpa gateway. Design clover berdaun empat garis coklat abu isi putih tulang tulisan hijau.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti render desktop & mobile.' },
+        { id: 'T1', title: 'Backend SQLite menu/pesanan/pembayaran + idempotency key', description: 'Buat web Kana Cafe dengan backend SQLite dan form kontak. Node.js + SQLite, POST menu/pesanan/pembayaran, idempotency key khusus anti pembayaran berlipat klik terus.', dependsOn: [], doneCriteria: 'POST 200/201 + body respons + SELECT read-back; tes 10x key sama tidak berlipat SELECT COUNT.',
+          requirementIds: ['req-a4710d2d5192', 'req-d6b079e3dc72'] },
+        { id: 'T2', title: 'Admin login + kelola menu/pesanan', description: 'Login admin pemilik, admin menu/harga tambah/edit/hapus + admin pesanan/pembayaran verifikasi terima/tolak, tersimpan SQLite tampil di web. Website untuk dijual.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti POST/GET admin + tampil di web.',
+          requirementIds: ['req-1ab64d12ef42', 'req-43b843912fdc'] },
+        { id: 'T3', title: 'Halaman pembeli responsif + barcode statis', description: 'Web Kana Cafe responsif tab/PC/laptop/Android/iOS. Pembeli tambah pesanan sendiri, nomor meja/nama, stok habis, riwayat, status pending/diterima/ditolak, bukti pembayaran foto. Pembayaran barcode STATIS, pembeli masukkan total manual sendiri, bukan QRIS dinamis/tanpa gateway. Design clover berdaun empat garis coklat abu isi putih tulang tulisan hijau.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti render desktop & mobile.',
+          requirementIds: ['req-34280fa33ec6', 'req-108e510bdfd3', 'req-6c3d00a36dd2', 'req-8f6393e68a35'] },
       ] },
       { dept: 'ops', goal: 'Hosting gratis terbukti', tasks: [
-        { id: 'T4', title: 'Verifikasi hosting online gratis SQLite', description: 'Hosting online gratis SQLite TERBUKTI (layanan, URL sumber resmi, tanggal cek, batas free tier/persistensi/sleep, fallback bila belum terbukti); tidak bayar layanan.', dependsOn: [], doneCriteria: 'URL sumber resmi + tanggal cek + batas free tier + fallback.' },
+        { id: 'T4', title: 'Verifikasi hosting online gratis SQLite', description: 'Hosting online gratis SQLite TERBUKTI (layanan, URL sumber resmi, tanggal cek, batas free tier/persistensi/sleep, fallback bila belum terbukti); tidak bayar layanan.', dependsOn: [], doneCriteria: 'URL sumber resmi + tanggal cek + batas free tier + fallback.',
+          requirementIds: ['req-fd867f0a3215', 'req-5e61a177df00'] },
       ] },
       { dept: 'qa', goal: 'Verifikasi ulang bukti read-only', tasks: [
-        { id: 'T5', title: 'Verifikasi bukti nyata terhadap revisi user', description: 'Periksa isi diff, output tes, POST/SELECT, bukti render luar + mobile.', dependsOn: ['T1', 'T2', 'T3', 'T4'], doneCriteria: 'Semua bukti tahap sebelumnya terverifikasi PASS.' },
+        { id: 'T5', title: 'Verifikasi bukti nyata terhadap revisi user', description: 'Periksa isi diff, output tes, POST/SELECT, bukti render luar + mobile.',
+          dependsOn: ['T1', 'T2', 'T3', 'T4'], doneCriteria: 'Semua bukti tahap sebelumnya terverifikasi PASS.',
+          verificationIds: ['req-a4710d2d5192', 'req-34280fa33ec6', 'req-1ab64d12ef42', 'req-43b843912fdc', 'req-108e510bdfd3', 'req-6c3d00a36dd2', 'req-d6b079e3dc72', 'req-fd867f0a3215', 'req-8f6393e68a35', 'req-5e61a177df00'] },
       ] },
     ],
     order: ['Backend', 'Admin', 'Pembeli', 'Hosting', 'QA'],

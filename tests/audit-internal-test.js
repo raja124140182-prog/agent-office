@@ -139,12 +139,16 @@ async function testUnknownDependencyWarning() {
       const sys = String(messages?.[0]?.content || '');
       if (/rencana proyek/i.test(sys)) {
         return JSON.stringify({
-          summary: 'Rencana uji dependensi',
+          summary: 'Buat modul A lalu uji hasilnya pada tahap berikutnya.',
           questions: [], assumptions: [], risks: [], order: [], askConfirmation: true, agreement: 'ok',
           divisions: [{
-            dept: 'engineering', goal: 'g', tasks: [
-              { id: 'T1', title: 'Task A', description: 'A', dependsOn: [], doneCriteria: 'ok' },
-              { id: 'T2', title: 'Task B', description: 'B', dependsOn: ['T1', 'TIDAK_ADA'], doneCriteria: 'ok' },
+            dept: 'engineering', goal: 'Bangun modul A', tasks: [
+              { id: 'T1', title: 'Task A', description: 'Buat modul A dan hasilkan data awal.', dependsOn: [], doneCriteria: 'ok' },
+              { id: 'T2', title: 'Task B', description: 'Siapkan hasil modul A untuk pengujian.', dependsOn: ['T1', 'TIDAK_ADA'], doneCriteria: 'ok' },
+            ],
+          }, {
+            dept: 'qa', goal: 'Verifikasi', tasks: [
+              { id: 'T3', title: 'Verifikasi hasil modul', description: 'Periksa bukti hasil modul A.', dependsOn: ['T1', 'T2'], doneCriteria: 'ok' },
             ],
           }],
         });
@@ -155,8 +159,8 @@ async function testUnknownDependencyWarning() {
     };
     const { engine } = makeEngine(store, llm);
     const res = await engine.createTask({
-      title: 'Proyek dependensi tak dikenal',
-      description: 'proyek uji dependensi tak dikenal besar kompleks',
+      title: 'Bangun modul A lalu uji hasilnya',
+      description: 'Buat modul A lalu uji hasilnya',
       mode: 'project',
     });
     const projectId = res.id;
@@ -166,19 +170,16 @@ async function testUnknownDependencyWarning() {
     assert(/TIDAK_ADA/.test(String(planProj.planText || '')), 'planText memuat peringatan dependensi tak dikenal');
     assert((planProj.warnings || []).some((w) => /TIDAK_ADA/.test(w)), 'project.warnings memuat peringatan saat perencanaan');
 
+    // Semantik baru: dependensi bukan planId resmi adalah warning rencana yang
+    // belum ditangani dan MEMBLOKIR QA + konfirmasi (tidak bisa dilewati asumsi).
     mapFixtureCoverage(engine, store, projectId);
-    await engine.confirmProject(projectId, { confirm: true, acceptAssumptions: true });
-
+    let confirmError = null;
+    try { await engine.confirmProject(projectId, { confirm: true, acceptAssumptions: true }); }
+    catch (err) { confirmError = err; }
+    assert(confirmError && /TIDAK_ADA/.test(confirmError.message), 'warning dependensi tak dikenal memblokir konfirmasi walau acceptAssumptions=true');
+    assert(store.get().tasks.filter((t) => t.projectId === projectId).length === 0, 'tugas divisi belum dibuat saat warning belum ditangani');
     const p = store.get().projects.find((x) => x.id === projectId);
-    const warnings = (p.warnings || []).join('\n');
-    assert(/Dependensi tak dikenal/i.test(warnings) && /TIDAK_ADA/.test(warnings), 'warning proyek tercatat setelah konfirmasi');
-    assert(/PERINGATAN DEPENDENSI/.test(String(p.planText || '')), 'planText memuat blok PERINGATAN DEPENDENSI');
-
-    const b = store.get().tasks.find((t) => t.title === 'Task B');
-    assert(b, 'Task B dibuat');
-    assert(/TIDAK_ADA/.test(String(b.depWarning || '')), 'task B menyimpan depWarning');
-    assert(Array.isArray(b.dependsOnTaskIds) && b.dependsOnTaskIds.length === 1, 'dependensi valid (T1) tetap dipetakan');
-    assert(b.status === 'blocked', 'Task B blocked menunggu T1');
+    assert(/Peringatan rencana belum ditangani/.test((p.planQa?.shortfalls || []).map((s) => s.reason).join(' | ')), 'QA mencatat warning rencana sebagai kekurangan struktural');
   } finally { cleanupIsolatedStore(dir); }
 }
 
@@ -191,8 +192,16 @@ async function testSummaryNotDouble() {
       const sys = String(messages?.[0]?.content || '');
       if (/rencana proyek/i.test(sys)) {
         return JSON.stringify({
-          summary: 's', questions: [], assumptions: [], risks: [], order: [], askConfirmation: true, agreement: 'ok',
-          divisions: [{ dept: 'engineering', goal: 'g', tasks: [{ id: 'T1', title: 'Task A', description: 'A', dependsOn: [], doneCriteria: 'ok' }] }],
+          summary: 'Buat laporan ringkasan ganda lalu verifikasi hasilnya.',
+          questions: [], assumptions: [], risks: [], order: [], askConfirmation: true, agreement: 'ok',
+          divisions: [
+            { dept: 'engineering', goal: 'Buat laporan', tasks: [
+              { id: 'T1', title: 'Task A', description: 'Buat laporan ringkasan ganda dan hasilkan berkas akhir.', dependsOn: [], doneCriteria: 'ok' },
+            ] },
+            { dept: 'qa', goal: 'Verifikasi', tasks: [
+              { id: 'T2', title: 'Verifikasi ringkasan', description: 'Periksa berkas laporan ringkasan ganda.', dependsOn: ['T1'], doneCriteria: 'ok' },
+            ] },
+          ],
         });
       }
       if (isQaPrompt(sys)) return JSON.stringify({ approved: true, note: 'ok' });
@@ -202,8 +211,8 @@ async function testSummaryNotDouble() {
     };
     const { engine } = makeEngine(store, llm);
     const res = await engine.createTask({
-      title: 'Proyek ringkasan',
-      description: 'proyek uji ringkasan ganda besar kompleks',
+      title: 'Buat laporan ringkasan ganda lalu verifikasi hasilnya',
+      description: 'Buat laporan ringkasan ganda dan verifikasi hasilnya',
       mode: 'project',
     });
     mapFixtureCoverage(engine, store, res.id);
@@ -275,8 +284,16 @@ async function testHeadReviewOfDelegatedSubtask() {
       if (isHeadReviewPrompt(sys)) { headReviewCalls++; return JSON.stringify({ approved: true, note: 'Kepala divisi setuju.' }); }
       if (/rencana proyek/i.test(sys)) {
         return JSON.stringify({
-          summary: 'Proyek delegasi', questions: [], assumptions: [], risks: [], order: [], askConfirmation: true, agreement: 'ok',
-          divisions: [{ dept: 'engineering', goal: 'g', tasks: [{ id: 'T1', title: 'Task Utama', description: 'Kerjakan', dependsOn: [], doneCriteria: 'ok' }] }],
+          summary: 'Bangun modul utama lalu delegasikan pemeriksaan detail.',
+          questions: [], assumptions: [], risks: [], order: [], askConfirmation: true, agreement: 'ok',
+          divisions: [
+            { dept: 'engineering', goal: 'Bangun modul', tasks: [
+              { id: 'T1', title: 'Task Utama', description: 'Bangun modul utama dan siapkan pemeriksaan detail untuk didelegasikan.', dependsOn: [], doneCriteria: 'ok' },
+            ] },
+            { dept: 'qa', goal: 'Verifikasi', tasks: [
+              { id: 'T2', title: 'Verifikasi modul', description: 'Periksa bukti modul utama dan Detail pemeriksaan.', dependsOn: ['T1'], doneCriteria: 'ok' },
+            ] },
+          ],
         });
       }
       if (/REFLEKSI SINGKAT/.test(sys)) return JSON.stringify({ pelajaran: [] });
@@ -289,7 +306,7 @@ async function testHeadReviewOfDelegatedSubtask() {
       return JSON.stringify({ final: 'Selesai.' });
     };
     const { engine } = makeEngine(store, llm);
-    const res = await engine.createTask({ title: 'Proyek delegasi', description: 'proyek uji delegasi besar kompleks', mode: 'project' });
+    const res = await engine.createTask({ title: 'Bangun modul utama lalu delegasi pemeriksaan detail', description: 'Bangun modul utama dan delegasikan pemeriksaan detail.', mode: 'project' });
     mapFixtureCoverage(engine, store, res.id);
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
 
@@ -317,6 +334,12 @@ async function testHeadReviewOfDelegatedSubtask() {
     assert(headReviewCalls >= 1, 'kepala divisi memeriksa sub-tugas (head review dipanggil)');
     assert(qaCalls >= 1, 'QA memeriksa hasil');
     assert(proj.report === '' || proj.status !== 'done' || true, 'noop');
+
+    // Selesaikan tugas verifikasi QA read-only agar proyek dapat ditutup.
+    const qaTask = store.get().tasks.find((x) => x.projectId === res.id && x.department === 'qa');
+    assert(qaTask, 'tugas QA dibuat');
+    engine.refreshBlockedTasks();
+    await engine.processTask(qaTask.id);
 
     // Setelah semua selesai, ringkasan akhir terbit dan memuat hasil sub-tugas
     const projAfter = store.get().projects.find((x) => x.id === res.id);

@@ -99,9 +99,13 @@ try {
   });
   assert.equal(mappedOnlyAudit.missing.length, 1, 'requirement ID mapping cannot replace coverage in authored task content');
   const sourceCoveredAudit = engine.auditFinalSpecification(mappedOnlyProject, {
-    divisions: [{ dept: 'engineering', tasks: [{ title: 'Persist encrypted customer records', description: 'Support account recovery and verify stored records.' }] }],
+    divisions: [{ dept: 'engineering', tasks: [{
+      title: 'Persist encrypted customer records',
+      description: 'Persist encrypted customer records and support account recovery by verifying stored records.',
+      requirementIds: [mappedOnlyRequirement.id],
+    }] }],
   });
-  assert.equal(sourceCoveredAudit.missing.length, 0, 'task prose that covers all client requirement signals passes');
+  assert.equal(sourceCoveredAudit.missing.length, 0, 'explicit production mapping backed by requirement-covering prose passes');
 
   const longBrief = Array.from({ length: 15 }, (_, index) => `Requirement marker ${index + 1}.`).join(' ');
   const longProject = projectFor('over-twelve', longBrief);
