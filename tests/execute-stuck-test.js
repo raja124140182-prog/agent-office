@@ -43,11 +43,24 @@ function makeEngine(store, llm) {
 
 function addProject(store, id, status = 'executing') {
   store.update((s) => {
-    s.projects.unshift({
+    // Fixture lama dibuat tanpa status konfirmasi; Tahap 3 mewajibkan proyek
+    // terkonfirmasi versi+hash sebelum bisa dieksekusi. Tandai konfirmasi
+    // eksplisit agar tes tetap menguji perilaku execute ulang (bukan bypass).
+    const row = {
       id, title: `Proyek ${id}`, prompt: 'uji', status, planText: '', plan: null,
       taskIds: [], report: '', createdAt: Date.now(), updatedAt: Date.now(),
-    });
+      confirmedAt: Date.now(), confirmedSpecVersion: 1, confirmedSpecHash: null,
+    };
+    s.projects.unshift(row);
+    row.confirmedSpecHash = specHashFor(row);
   });
+}
+
+/** Hash spesifikasi riil dari engine agar fixture konfirmasi cocok dengan spec turunan. */
+function specHashFor(project) {
+  const { AgentEngine } = require('../lib/engine');
+  const engine = new AgentEngine({ store: { get: () => ({ projects: [], agents: [], tasks: [] }), DEPARTMENTS: {} }, llm: null, tools: null });
+  return engine.buildFinalSpecification(project).hash;
 }
 
 function addTask(store, task) {
@@ -56,6 +69,7 @@ function addTask(store, task) {
       id: task.id, title: task.title || task.id, description: task.description || 'uji',
       department: task.department || 'engineering', assignedTo: task.assignedTo || 'kai',
       priority: 'normal', parentId: null, projectId: task.projectId || null,
+      specVersion: 1, confirmedSpecHash: task.projectId ? specHashFor(s.projects.find((p) => p.id === task.projectId)) : null,
       status: task.status || 'queued', createdAt: Date.now(), startedAt: null,
       completedAt: null, result: task.result || '', steps: task.steps || [],
       dependsOnTaskIds: task.dependsOnTaskIds || [], blockedReason: task.blockedReason || null,

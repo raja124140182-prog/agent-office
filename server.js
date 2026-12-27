@@ -353,7 +353,7 @@ class AgentOfficeServer {
         const project = await engine.confirmProject(m[1], body || {});
         return this.send(res, 200, { ok: true, project });
       } catch (err) {
-        return this.send(res, 400, { ok: false, error: err.message });
+        return this.send(res, err.status === 409 ? 409 : 400, { ok: false, error: err.message, code: err.code || null });
       }
     }
 

@@ -477,10 +477,21 @@ async function main() {
       store.update((s) => {
         s.projects.push({
           id: 'proj-decision-1', title: 'Proyek keputusan', prompt: 'uji', status: 'executing',
+          // Tugas ini sudah diverifikasi sebelumnya; tandai konfirmasi versi+hash agar
+          // execute manual diuji sebagai jalur "keputusan pengguna" (bukan bypass confirm).
+          confirmedAt: Date.now(), confirmedSpecVersion: 1, confirmedSpecHash: null,
           planText: '', plan: null, taskIds: [task.id], report: '', createdAt: Date.now(), updatedAt: Date.now(),
         });
         const x = s.tasks.find((z) => z.id === task.id);
         x.projectId = 'proj-decision-1';
+        x.specVersion = 1;
+        const proj = s.projects.find((p) => p.id === 'proj-decision-1');
+        const spec = engine.buildFinalSpecification(proj);
+        proj.confirmedSpecHash = spec.hash;
+        x.confirmedSpecHash = spec.hash;
+        // Tugas proyek wajib memetakan requirement aktif; tugas ini lahir sebagai tugas
+        // lepas lalu dikaitkan ke proyek, jadi petakan seluruh requirement proyek secara eksplisit.
+        x.requirementIds = spec.active.map((r) => r.id);
       });
       engine.markStuckProjects();
       const proj = store.get().projects.find((p) => p.id === 'proj-decision-1');
