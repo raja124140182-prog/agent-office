@@ -37,6 +37,8 @@ const tests = [
   { name: 'project-revision', cmd: process.execPath, args: ['tests/project-revision-test.js'] },
   { name: 'project-plan-latest', cmd: process.execPath, args: ['tests/project-plan-latest-test.js'] },
   { name: 'project-spec', cmd: process.execPath, args: ['tests/project-spec-test.js'] },
+  { name: 'project-architecture', cmd: process.execPath, args: ['tests/project-architecture-test.js'] },
+  { name: 'cost-policy', cmd: process.execPath, args: ['tests/cost-policy-test.js'] },
   { name: 'agent-skills', cmd: process.execPath, args: ['tests/agent-skills-test.js'] },
   { name: 'state-resilience', cmd: process.execPath, args: ['tests/state-resilience-test.js'] },
   { name: 'state-migration', cmd: process.execPath, args: ['tests/state-migration-test.js'] },

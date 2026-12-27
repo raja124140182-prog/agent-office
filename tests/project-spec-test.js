@@ -59,6 +59,8 @@ function testNaturalRevisionLedger() {
   const spec = buildCurrentSpec(initial, revisions, 4);
   assert.ok(spec.requirements.some((item) => item.status === 'superseded' && /SQLite/.test(item.description)));
   assert.ok(spec.requirements.some((item) => item.status === 'active' && /Supabase/.test(item.description)));
+  assert.ok(spec.architecture.technologies.decisions.some((item) => /Supabase/i.test(item.value) && item.status === 'decided'));
+  assert.equal(spec.architecture.technologies.status, 'decided');
   assert.ok(spec.requirements.some((item) => item.status === 'active' && /loginless/.test(item.description)), 'token mirip bukan target phrase');
   assert.ok(spec.requirements.some((item) => item.status === 'removed' && /login/.test(item.description) && !/loginless/.test(item.description)));
   const payment = spec.requirements.find((item) => item.status === 'active' && /10x key/.test(item.description));
@@ -77,6 +79,13 @@ function testNaturalRevisionLedger() {
   assert.equal(ambiguous.ledger[0].operations[0].resolvedBy, ambiguous.ledger[1].id);
   assert.ok(ambiguous.requirements.some((item) => item.status === 'removed' && /form submissions/.test(item.description)));
   assert.ok(ambiguous.requirements.some((item) => item.status === 'active' && /account records/.test(item.description)));
+
+  const negatedChoice = buildCurrentSpec('Use SQLite for persistent records.', [
+    createRevision(1, 'Jangan pakai SQLite, pakai Supabase'),
+  ], 2);
+  assert.ok(negatedChoice.requirements.some((item) => item.status === 'removed' && /SQLite/.test(item.description)));
+  assert.ok(negatedChoice.requirements.some((item) => item.status === 'active' && /Supabase/.test(item.description)));
+  assert.equal(negatedChoice.architecture.technologies.decisions.at(-1).value, 'Supabase');
 
   const stillAmbiguous = buildCurrentSpec('Persist account records. Persist billing records.', [createRevision(1, 'Hapus records')], 2);
   assert.equal(stillAmbiguous.conflicts[0].status, 'unresolved');
