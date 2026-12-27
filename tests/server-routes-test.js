@@ -83,6 +83,11 @@ async function main() {
   const workspace = path.join(dir, 'workspace');
   fs.mkdirSync(dataDir, { recursive: true });
   fs.mkdirSync(workspace, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'state.json'), JSON.stringify({
+    projects: [{ id: 'route-reconcile-project', title: 'Route reconcile', prompt: 'Review this project.',
+      status: 'executing', needsSpecReview: true, currentSpec: { version: 1, requirements: [], hash: 'legacy-invalid-hash' } }],
+    tasks: [], messages: [],
+  }));
 
   const child = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
@@ -198,6 +203,12 @@ async function main() {
     assert.equal(badProject.status, 400, 'projectId klien tidak boleh mengesampingkan relasi task');
     const missingReconcileActor = await request('POST', '/api/project/tidak-ada/reconcile-spec', { decision: 'accept_current' });
     assert.equal(missingReconcileActor.status, 400, 'rekonsiliasi tanpa aktor tercatat ditolak');
+    const spoofedReconcileActor = await request('POST', '/api/project/route-reconcile-project/reconcile-spec', {
+      actor: 'forged-body-user', decision: 'revise', revisionText: 'Add a verifiable review requirement.',
+    });
+    assert.equal(spoofedReconcileActor.status, 200, 'API token terautentikasi dapat mengirim rekonsiliasi');
+    assert.equal(spoofedReconcileActor.body.project.specReconciliation.actor, 'authenticated-api-operator', 'actor ditetapkan server, bukan body');
+    assert.equal(spoofedReconcileActor.body.project.needsSpecReview, true, 'route reconcile tidak menghapus review');
     const missingPromotionActor = await request('POST', '/api/agent/neo/memory/no-memory/promote-global', {});
     assert.equal(missingPromotionActor.status, 400, 'promosi memori global tanpa aktor tercatat ditolak');
 
