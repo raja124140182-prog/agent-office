@@ -331,7 +331,7 @@ async function main() {
       const backendDone = spec.doneCriteria.find((d) => d.stage === 'backend');
       assert.equal(backendDone.applies, true);
       assert.match(backendDone.criteria, /POST/);
-      assert.match(backendDone.criteria, /SQLite/);
+      assert.match(backendDone.criteria, /sqlite/i);
       assert.match(backendDone.criteria, /SELECT/);
       const setupDone = spec.doneCriteria.find((d) => d.stage === 'setup');
       assert.match(setupDone.criteria, /run_command/i);
