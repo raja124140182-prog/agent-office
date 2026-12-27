@@ -34,6 +34,7 @@ const tests = [
   { name: 'board-readonly', cmd: process.execPath, args: ['tests/clean-board-test.js'] },
   { name: 'plan-qa-gate', cmd: process.execPath, args: ['tests/plan-qa-gate-test.js'] },
   { name: 'confirm-idempotent', cmd: process.execPath, args: ['tests/confirm-idempotent-test.js'] },
+  { name: 'api-guard-team-limit', cmd: process.execPath, args: ['tests/api-guard-team-limit-test.js'] },
   { name: 'project-team', cmd: process.execPath, args: ['tests/project-team-test.js'] },
   { name: 'project-revision', cmd: process.execPath, args: ['tests/project-revision-test.js'] },
   { name: 'project-plan-latest', cmd: process.execPath, args: ['tests/project-plan-latest-test.js'] },

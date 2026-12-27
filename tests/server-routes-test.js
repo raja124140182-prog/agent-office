@@ -181,7 +181,7 @@ async function main() {
     const agentsBefore = (await request('GET', '/api/state')).body.agents.map((a) => `${a.id}:${a.model}`).join('|');
     const created = await request('POST', '/api/task', {
       title: 'Tugas model khusus', description: 'uji model per tugas', department: 'engineering',
-      model: 'oc/deepseek-v4.1-flash-free', _bypassProjectIntake: true, _skipAutoRun: true,
+      model: 'oc/deepseek-v4.1-flash-free',
     });
     assert.equal(created.status, 201, 'POST /api/task 201');
     const createdTask = (await request('GET', '/api/state')).body.tasks.find((t) => t.id === created.body.task.id);

@@ -10,6 +10,7 @@ const engine = require('./lib/engine');
 const ollama = require('./lib/ollama');
 const tools = require('./lib/tools');
 const { ImageGen } = require('./lib/imagegen');
+const { validatePublicInput } = require('./lib/public-input');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -326,8 +327,18 @@ class AgentOfficeServer {
 
     if (p === '/api/task' && method === 'POST') {
       const body = await this.readBody(req);
+      // Allowlist ketat: field internal (projectId/specVersion/requirementIds/
+      // status/planTaskId/teamOwnerId/...) DITOLAK 400, bukan dibuang diam-diam.
+      const checked = validatePublicInput(body, {
+        kind: 'task',
+        departments: store.DEPARTMENTS || store.get().departments || {},
+        agents: store.get().agents || [],
+      });
+      if (!checked.ok) {
+        return this.send(res, 400, { ok: false, error: checked.error, fields: checked.fields || [] });
+      }
       try {
-        const result = await engine.createTask(body);
+        const result = await engine.createTask(checked.value);
         if (result && result.mode === 'project') {
           return this.send(res, 201, { ok: true, project: result, mode: 'project' });
         }
@@ -339,8 +350,16 @@ class AgentOfficeServer {
 
     if (p === '/api/project' && method === 'POST') {
       const body = await this.readBody(req);
+      const checked = validatePublicInput(body, {
+        kind: 'project',
+        departments: store.DEPARTMENTS || store.get().departments || {},
+        agents: store.get().agents || [],
+      });
+      if (!checked.ok) {
+        return this.send(res, 400, { ok: false, error: checked.error, fields: checked.fields || [] });
+      }
       try {
-        const project = await engine.createTask({ ...body, mode: 'project' });
+        const project = await engine.createTask({ ...checked.value, mode: 'project' });
         return this.send(res, 201, { ok: true, project });
       } catch (err) {
         return this.send(res, 400, { ok: false, error: err.message });
@@ -396,6 +415,14 @@ class AgentOfficeServer {
     if ((m = p.match(/^\/api\/task\/([^/]+)\/run$/)) && method === 'POST') {
       const task = store.get().tasks.find((t) => t.id === m[1]);
       if (!task) return this.send(res, 404, { ok: false, error: 'Tugas tidak ditemukan' });
+      // Gerbang server: waiting_confirm / pending_spec_review / archived / stale /
+      // proyek belum terkonfirmasi version+hash TIDAK boleh dijalankan.
+      // Tugas arsip hanya boleh dibuka lewat rute /unarchive yang eksplisit.
+      const execBlocker = typeof engine.taskExecutionBlocker === 'function'
+        ? engine.taskExecutionBlocker(task, store.get()) : null;
+      if (execBlocker) {
+        return this.send(res, 409, { ok: false, error: execBlocker, blocked: true });
+      }
       // Tugas yang masih menunggu dependensi tidak boleh dijalankan paksa.
       if (task.status === 'blocked' && (task.dependsOnTaskIds || []).length) {
         engine.refreshBlockedTasks();
@@ -407,8 +434,6 @@ class AgentOfficeServer {
       store.update((s) => {
         const t = s.tasks.find((x) => x.id === m[1]);
         if (!t) return;
-        // Menjalankan ulang tugas arsip otomatis membukanya kembali.
-        if (t.archivedAt) { t.archivedAt = null; t.archivedReason = null; }
         if (['done', 'failed', 'review', 'escalated', 'waiting_quota', 'stopped_for_revision'].includes(t.status)) {
           // Riwayat & bukti lama tetap tersimpan: revisi/jalankan ulang tidak menghapus steps/result.
           t.history = [...(t.history || []), {
