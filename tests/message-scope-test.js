@@ -35,13 +35,16 @@ try {
   const unknown = engine.addMessage('nova', 'agent', 'legacy canary', 'chat');
   assert.equal(unknown.conversationId, null);
   assert.equal(unknown.scope, 'legacy');
-
-  const state = iso.store.get();
-  const normalized = iso.store.mergeDefaults(state, iso.store.defaultState());
+  const stateAfterPrune = iso.store.get();
+  const normalized = iso.store.mergeDefaults(stateAfterPrune, iso.store.defaultState());
   const meetingAfterRestart = normalized.messages.find((m) => m.id === meeting.id);
   assert.equal(meetingAfterRestart.conversationId, 'meeting:meeting-a');
   assert.equal(normalized.messages.find((m) => m.id === office.id).scope, 'office');
   assert.equal(normalized.messages.find((m) => m.id === unknown.id).scope, 'legacy');
+
+  const planMessage = engine.addMessage('nova', 'agent', 'PRESERVE_PLAN_CANARY', 'project_plan', null, null, { projectId: 'project-a' });
+  for (let index = 0; index < 205; index += 1) engine.addMessage('nova', 'agent', `ordinary-${index}`, 'chat', null, null, { scope: 'office' });
+  assert.ok(iso.store.get().messages.some((item) => item.id === planMessage.id), 'pruning chat biasa tidak membuang pesan rencana proyek');
 
   const prompts = [];
   const llm = {

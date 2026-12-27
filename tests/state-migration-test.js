@@ -22,7 +22,10 @@ const legacy = {
     { id: 'm-task', taskId: 'task-live', text: 'private task text' },
     { id: 'm-unrelated', text: 'must stay unscoped' },
   ],
-  skills: [{ id: 'legacy-skill', name: 'Legacy', content: 'legacy', agents: ['neo'], departments: [] }],
+  skills: [
+    { id: 'legacy-skill', name: 'Legacy', content: 'legacy', agents: ['neo'], departments: [] },
+    { id: 'unknown-scope-skill', name: 'Unknown scope', content: 'legacy', agents: ['neo'], scope: 'division', departments: ['alien-division'] },
+  ],
 };
 
 const once = store.mergeDefaults(legacy, defaults);
@@ -42,6 +45,8 @@ assert.equal(once.messages.find((m) => m.id === 'm-task').projectId, 'project-ol
 assert.equal(once.messages.find((m) => m.id === 'm-unrelated').scope, 'legacy');
 assert.equal(once.skills.find((s) => s.id === 'legacy-skill').scope, 'legacy');
 assert.equal(once.skills.find((s) => s.id === 'legacy-skill').scopeReviewRequired, true);
+assert.equal(once.skills.find((s) => s.id === 'unknown-scope-skill').scope, 'legacy');
+assert.equal(once.skills.find((s) => s.id === 'unknown-scope-skill').scopeReviewRequired, true);
 assert.deepEqual(
   twice.projects[0],
   once.projects[0],
@@ -49,6 +54,28 @@ assert.deepEqual(
 );
 assert.deepEqual(twice.tasks, once.tasks, 'migration ulang tidak mengubah identitas/status task');
 assert.deepEqual(twice.messages, once.messages, 'migration ulang stabil untuk scope pesan');
+
+const invalidIdentity = store.mergeDefaults({
+  projects: [
+    { id: '', title: 'Missing project id', status: 'executing' },
+    { id: 'duplicate-project', title: 'First duplicate', status: 'executing' },
+    { id: 'duplicate-project', title: 'Second duplicate', status: 'executing' },
+    { id: 'bad-confirmation', title: 'Bad confirmation', status: 'executing', currentSpecVersion: 3,
+      currentSpec: require('../lib/project-spec').buildCurrentSpec('A catalogue.', [], 3),
+      confirmedSpecVersion: 2, confirmedSpecHash: 'stale-hash' },
+  ],
+  tasks: [
+    { id: '', projectId: 'bad-confirmation', status: 'queued' },
+    { id: 'duplicate-task', projectId: 'bad-confirmation', status: 'queued' },
+    { id: 'duplicate-task', projectId: 'bad-confirmation', status: 'queued' },
+  ],
+}, defaults);
+assert.equal(new Set(invalidIdentity.projects.map((item) => item.id)).size, invalidIdentity.projects.length, 'project IDs migration dibuat nonempty dan unik');
+assert.equal(new Set(invalidIdentity.tasks.map((item) => item.id)).size, invalidIdentity.tasks.length, 'task IDs migration dibuat nonempty dan unik');
+const badConfirmation = invalidIdentity.projects.find((item) => item.title === 'Bad confirmation');
+assert.equal(badConfirmation.needsSpecReview, true, 'confirmed version/hash mismatch requires review');
+assert.equal(badConfirmation.confirmedSpecVersion, null, 'invalid confirmed version cleared');
+assert.equal(badConfirmation.confirmedSpecHash, null, 'invalid confirmed hash cleared');
 
 console.log('PASS state migration idempotent, preserve project history, scope messages, and gate legacy tasks');
 console.log('Total: 1, Lulus: 1, Gagal: 0');

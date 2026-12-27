@@ -49,6 +49,31 @@ async function main() {
     assert.notEqual(restartedRun.runId, 'run-from-dead-process');
     assert.notEqual(restartedRun.runId, first.runId);
 
+    let resumePrefetch;
+    const fencedTask = { ...task, id: 'fenced-task', status: 'queued', runId: null, runGeneration: 0 };
+    iso.store.update((state) => state.tasks.push(fencedTask));
+    const fencedEngine = new AgentEngine({ store: iso.store, llm: {}, tools: { DEFINITIONS: [] } });
+    fencedEngine.broadcast = () => {};
+    fencedEngine.captureWorkspaceSnapshot = () => {};
+    fencedEngine.qaDependencyBlocker = () => null;
+    fencedEngine.teamCallBlocker = () => null;
+    fencedEngine.prefetchFacts = () => new Promise((resolve) => { resumePrefetch = resolve; });
+    let staleModelCalls = 0;
+    fencedEngine.callAgent = async () => { staleModelCalls += 1; return '{"final":"stale result"}'; };
+    const fencedRun = fencedEngine.processTask(fencedTask.id);
+    while (!resumePrefetch) await new Promise((resolve) => setImmediate(resolve));
+    iso.store.update((state) => {
+      const row = state.tasks.find((item) => item.id === fencedTask.id);
+      row.runId = 'newer-run';
+      row.runGeneration += 1;
+    });
+    resumePrefetch();
+    await fencedRun;
+    const fencedAfter = iso.store.get().tasks.find((item) => item.id === fencedTask.id);
+    assert.equal(staleModelCalls, 0, 'hasil async lama tidak lanjut setelah identitas run berubah');
+    assert.equal(fencedAfter.runId, 'newer-run', 'run lama tidak menulis ulang runId aktif');
+    assert.equal(fencedAfter.status, 'in_progress', 'run lama tidak menimpa status run aktif');
+
     console.log('PASS fresh execution and restart resume receive new run identity/generation');
     console.log('Total: 1, Lulus: 1, Gagal: 0');
   } finally {

@@ -194,7 +194,7 @@ class AgentOfficeServer {
     const given = this.givenToken(req, m);
     if (!given) return { ok: false, status: 401, reason: 'Token API diperlukan untuk semua endpoint /api/*.' };
     if (!this.tokensEqual(given, token)) return { ok: false, status: 403, reason: 'Token API tidak valid.' };
-    return { ok: true };
+    return { ok: true, actor: 'authenticated-api-operator' };
   }
 
   serveStatic(req, res, urlPath) {
@@ -360,7 +360,7 @@ class AgentOfficeServer {
     if ((m = p.match(/^\/api\/project\/([^/]+)\/reconcile-spec$/)) && method === 'POST') {
       const body = await this.readBody(req);
       try {
-        const project = engine.reconcileProjectSpec(m[1], body || {});
+        const project = engine.reconcileProjectSpec(m[1], body || {}, { actor: auth.actor, verified: true });
         return this.send(res, 200, { ok: true, project });
       } catch (err) {
         return this.send(res, 400, { ok: false, error: err.message });

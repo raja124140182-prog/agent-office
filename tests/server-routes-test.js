@@ -51,7 +51,7 @@ function request(method, urlPath, body, opts = {}) {
         });
       });
     });
-    req.on('error', reject);
+    req.on('error', (error) => reject(new Error(`${method} ${urlPath}: ${error.message}`)));
     if (data) req.write(data);
     req.end();
   });
