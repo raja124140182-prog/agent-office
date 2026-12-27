@@ -49,6 +49,40 @@ function testDomainAgnosticFixtures() {
   }
 }
 
+function testNaturalRevisionLedger() {
+  const initial = 'Use SQLite for persistent account records. Require login for account changes. Keep loginless guest browsing available. Store form submissions in a database.';
+  const revisions = [
+    createRevision(1, 'SQLite diganti total dengan Supabase'),
+    createRevision(2, '10x key sama hanya 1 pembayaran'),
+    createRevision(3, 'Hapus login'),
+  ];
+  const spec = buildCurrentSpec(initial, revisions, 4);
+  assert.ok(spec.requirements.some((item) => item.status === 'superseded' && /SQLite/.test(item.description)));
+  assert.ok(spec.requirements.some((item) => item.status === 'active' && /Supabase/.test(item.description)));
+  assert.ok(spec.requirements.some((item) => item.status === 'active' && /loginless/.test(item.description)), 'token mirip bukan target phrase');
+  assert.ok(spec.requirements.some((item) => item.status === 'removed' && /login/.test(item.description) && !/loginless/.test(item.description)));
+  const payment = spec.requirements.find((item) => item.status === 'active' && /10x key/.test(item.description));
+  assert.ok(payment.acceptanceCriteria.some((item) => item.type === 'quantity' && /10x/.test(item.value)));
+  assert.ok(payment.acceptanceCriteria.some((item) => item.type === 'deduplication' && item.maximumChargeCount === 1));
+  assert.ok(spec.ledger.every((entry) => entry.operations.length && entry.operations[0].status === 'active'));
+  assert.notDeepEqual(spec.requirements.find((item) => /10x key/.test(item.description)).acceptanceCriteria, [payment.description]);
+
+  const ambiguous = buildCurrentSpec('Persist form submissions in a database. Keep a database for account records.', [
+    createRevision(1, 'Hapus database'),
+    createRevision(2, 'Hapus database untuk form submissions'),
+  ], 3);
+  assert.equal(ambiguous.conflicts[0].status, 'resolved');
+  assert.equal(ambiguous.conflicts[0].resolvedBy, ambiguous.ledger[1].id);
+  assert.equal(ambiguous.ledger[0].operations[0].status, 'superseded');
+  assert.equal(ambiguous.ledger[0].operations[0].resolvedBy, ambiguous.ledger[1].id);
+  assert.ok(ambiguous.requirements.some((item) => item.status === 'removed' && /form submissions/.test(item.description)));
+  assert.ok(ambiguous.requirements.some((item) => item.status === 'active' && /account records/.test(item.description)));
+
+  const stillAmbiguous = buildCurrentSpec('Persist account records. Persist billing records.', [createRevision(1, 'Hapus records')], 2);
+  assert.equal(stillAmbiguous.conflicts[0].status, 'unresolved');
+  assert.ok(stillAmbiguous.requirements.every((item) => item.status === 'active'), 'parser does not guess destructive target');
+}
+
 function testCanonicalHash() {
   const left = {
     version: 3,
@@ -85,6 +119,7 @@ function testCanonicalHash() {
 testMergeAndLedger();
 testExplicitReplaceRemoveAndAmbiguity();
 testDomainAgnosticFixtures();
+testNaturalRevisionLedger();
 testCanonicalHash();
 console.log('PASS project-spec: versioned merge, immutable revision ledger, conflicts, and cross-domain fixtures');
-console.log('Total: 4, Lulus: 4, Gagal: 0');
+console.log('Total: 5, Lulus: 5, Gagal: 0');
