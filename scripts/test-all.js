@@ -48,6 +48,7 @@ const tests = [
   { name: 'project-reconciliation', cmd: process.execPath, args: ['tests/project-reconciliation-test.js'] },
   { name: 'run-lifecycle', cmd: process.execPath, args: ['tests/run-lifecycle-test.js'] },
   { name: 'spec-restart', cmd: process.execPath, args: ['tests/spec-restart-test.js'] },
+  { name: 'prompt-canary', cmd: process.execPath, args: ['tests/prompt-canary-test.js'] },
   { name: 'screenshot-cleanup', cmd: process.execPath, args: ['tests/screenshot-cleanup-test.js'] },
 ];
 

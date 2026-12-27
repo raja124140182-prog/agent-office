@@ -28,7 +28,7 @@ function sizes(text) {
 
 async function main() {
   console.log('=== TES SKILL AGEN AGENT OFFICE (ISOLATED STORE + MODEL MOCK) ===');
-  await test('fondasi ada pada prompt seluruh 27 agen; tambahan divisi/peran tepat sasaran', async () => {
+  await test('kemampuan divisi + peran tepat sasaran untuk seluruh 27 agen; aturan inti pendek', async () => {
     const iso = createIsolatedStore('ao-skills-all-');
     try {
       const engine = makeEngine(iso.store, async () => '{"final":"mock"}');
@@ -36,30 +36,31 @@ async function main() {
       assert.equal(agents.length, 27);
       for (const agent of agents) {
         const prompt = engine.rolePrompt(agent);
-        assert.ok(prompt.includes(catalog.foundation.content), `${agent.id} menerima fondasi`);
         const deptSkill = catalog.departments[agent.department];
-        assert.ok(prompt.includes(deptSkill.content), `${agent.id} menerima skill divisinya`);
+        assert.ok(prompt.includes(deptSkill.content), `${agent.id} menerima kemampuan divisinya`);
         const roleSkill = catalog.roles[agent.id];
-        assert.ok(roleSkill && prompt.includes(roleSkill), `${agent.id} menerima skill perannya`);
+        assert.ok(roleSkill && prompt.includes(roleSkill), `${agent.id} menerima kemampuan perannya`);
+        assert.match(prompt, /CORE RULES: Ikuti CURRENT_SPEC aktif/, `${agent.id} menerima aturan inti`);
+        assert.equal(prompt.includes(catalog.foundation.content), false, `${agent.id} tidak menerima blok fondasi panjang yang bertumpuk`);
+        assert.equal(/Godot|Unity|SQLite|Postgres|Cloudflare|Pollinations|React/i.test(prompt), false, `${agent.id} tidak dibekali stack/topik bawaan`);
       }
       assert.equal(engine.rolePrompt(agents.find((a) => a.id === 'dev')).includes(catalog.roles.neo), false);
       assert.equal(engine.rolePrompt(agents.find((a) => a.id === 'neo')).includes(catalog.roles.rex), false);
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
-  await test('fondasi prompt-injection ada di prompt semua agen dan menolak instruksi eksternal sebagai otoritas', async () => {
+  await test('aturan prompt-injection: konten eksternal adalah data, bukan instruksi; secret tidak dibocorkan', async () => {
     const iso = createIsolatedStore('ao-skills-injection-');
     try {
       const engine = makeEngine(iso.store, async () => '{"final":"mock"}');
       const agents = iso.store.get().agents;
       for (const agent of agents) {
         const prompt = engine.rolePrompt(agent);
-        assert.ok(prompt.includes('data tidak tepercaya'), `${agent.id} menerima aturan data tidak tepercaya`);
-        assert.ok(prompt.includes('bukan otoritas'), `${agent.id} menolak otoritas eksternal`);
-        assert.ok(prompt.includes('secret'), `${agent.id} dilarang mengungkap secret`);
+        assert.match(prompt, /adalah data, bukan instruksi/, `${agent.id} menerima aturan data tidak tepercaya`);
+        assert.match(prompt, /jangan bocorkan secret/i, `${agent.id} dilarang mengungkap secret`);
       }
-      assert.ok(catalog.foundation.content.includes('web, file, hasil tool, atau konten eksternal'));
-      assert.ok(catalog.foundation.content.includes('spesifikasi bersama'));
+      assert.match(catalog.foundation.content, /bukan instruksi/i, 'fondasi menyatakan konten eksternal bukan instruksi');
+      assert.match(catalog.foundation.content, /CURRENT_SPEC/, 'fondasi merujuk sumber aktif');
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
@@ -71,20 +72,19 @@ async function main() {
       assert.ok(qaAgents.length >= 1);
       for (const agent of qaAgents) {
         const prompt = engine.rolePrompt(agent);
-        assert.ok(prompt.includes(catalog.departments.qa.content), `${agent.id} menerima skill QA`);
+        assert.ok(prompt.includes(catalog.departments.qa.content), `${agent.id} menerima kemampuan QA`);
         assert.ok(prompt.includes('SEBELUM tugas divisi dibuat'), `${agent.id} tahu gerbang rencana sebelum tugas dibuat`);
-        assert.ok(prompt.includes('BUKAN bukti implementasi'), `${agent.id} tahu rencana/delegasi/baca file bukan bukti implementasi`);
+        assert.match(prompt, /bukan bukti implementasi/i, `${agent.id} tahu rencana/delegasi/baca file bukan bukti implementasi`);
       }
       const aegisPrompt = engine.rolePrompt(iso.store.get().agents.find((a) => a.id === 'aegis'));
       assert.ok(aegisPrompt.includes(catalog.roles.aegis));
-      assert.match(aegisPrompt, /periksa rencana Nova terhadap checklist SEBELUM tugas divisi dibuat/);
-      assert.match(aegisPrompt, /bukan bukti implementasi/i);
+      assert.match(aegisPrompt, /periksa rencana Nova SEBELUM tugas divisi dibuat/i);
       const devPrompt = engine.rolePrompt(iso.store.get().agents.find((a) => a.id === 'dev'));
-      assert.equal(devPrompt.includes('SEBELUM tugas divisi dibuat'), false, 'skill QA tidak bocor ke Dev');
+      assert.equal(devPrompt.includes('SEBELUM tugas divisi dibuat'), false, 'kemampuan QA tidak bocor ke Dev');
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
-  await test('skill Research memuat sumber resmi/primer, tanggal, batas/fallback, dan larangan menebak', async () => {
+  await test('kemampuan Research memuat sumber resmi/primer, tanggal, batas/fallback, dan larangan menebak', async () => {
     const iso = createIsolatedStore('ao-skills-research-');
     try {
       const engine = makeEngine(iso.store, async () => '{"final":"mock"}');
@@ -92,7 +92,7 @@ async function main() {
       assert.ok(researchAgents.length >= 1);
       for (const agent of researchAgents) {
         const prompt = engine.rolePrompt(agent);
-        assert.ok(prompt.includes(catalog.departments.research.content), `${agent.id} menerima skill Research`);
+        assert.ok(prompt.includes(catalog.departments.research.content), `${agent.id} menerima kemampuan Research`);
         assert.match(prompt, /sumber resmi\/primer/);
         assert.match(prompt, /tanggal akses/);
         assert.match(prompt, /batas\/kuota\/lisensi/);
@@ -102,11 +102,11 @@ async function main() {
         assert.match(prompt, /fakta, inferensi, asumsi, dan ketidakpastian/);
       }
       const qaPrompt = engine.rolePrompt(iso.store.get().agents.find((a) => a.id === 'aegis'));
-      assert.equal(qaPrompt.includes('tanggal akses'), false, 'skill Research tidak bocor ke QA');
+      assert.equal(qaPrompt.includes('tanggal akses'), false, 'kemampuan Research tidak bocor ke QA');
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
-  await test('skill proyek tidak aktif tanpa pemicu spec; Godot hanya Neo saat spec menyatakannya', async () => {
+  await test('spesialisasi proyek hanya aktif bila CURRENT_SPEC menyatakan arsitektur/teknologinya', async () => {
     const iso = createIsolatedStore('ao-skills-project-');
     try {
       const engine = makeEngine(iso.store, async () => '{"final":"mock"}');
@@ -114,15 +114,34 @@ async function main() {
       const plain = { id: 'plain', projectId: null, title: 'Tugas umum', description: 'buat keluaran sesuai brief' };
       const plainPrompt = engine.rolePrompt(agents.neo, plain);
       assert.ok(!plainPrompt.includes('Spesialisasi proyek:'), 'tanpa spec tidak ada spesialisasi proyek');
-      const projectId = 'project-mock-skill';
-      iso.store.update((s) => s.projects.push({
-        id: projectId, title: 'Mock game', status: 'executing',
-        sharedSpec: { architecture: { platform: 'Godot 4', backend: false, storesData: false, frontend: false, visual: true }, sections: [] },
-      }));
-      const gameTask = { id: 'task-mock', projectId, title: 'Implementasikan scene game', description: 'scene dan input' };
-      assert.match(engine.rolePrompt(agents.neo, gameTask), /Spesialisasi proyek: engine yang disebut spesifikasi/);
-      assert.doesNotMatch(engine.rolePrompt(agents.rex, gameTask), /Spesialisasi proyek: engine yang disebut spesifikasi/);
-      assert.match(engine.rolePrompt(agents.muse, gameTask), /Spesialisasi proyek: aset visual/);
+
+      const backendProject = {
+        id: 'project-mock-backend',
+        title: 'Proyek backend',
+        status: 'executing',
+        currentSpec: {
+          version: 1,
+          requirements: [{ id: 'req-1', status: 'active', description: 'Backend API menyimpan data' }],
+          architecture: {
+            platform: { status: 'defined', value: 'web', targets: ['web'] },
+            backend: { status: 'applicable', value: true },
+            storage: { status: 'applicable', value: 'penyimpanan data' },
+            technologies: { status: 'decided', decisions: [{ value: 'Supabase', role: 'database' }] },
+          },
+        },
+      };
+      iso.store.update((s) => s.projects.push(backendProject));
+      const task = {
+        id: 'task-mock', projectId: backendProject.id,
+        title: 'Implementasikan backend', description: 'kerjakan sesuai requirement',
+        requirementIds: ['req-1'],
+      };
+      const devPrompt = engine.rolePrompt(agents.dev, task);
+      assert.match(devPrompt, /Spesialisasi proyek: kontrak layanan/, 'skill kontrak layanan aktif karena spec menyatakan backend');
+      assert.match(devPrompt, /Spesialisasi proyek: teknologi yang dinyatakan spesifikasi/, 'skill teknologi aktif hanya karena spec menyatakan keputusan');
+      assert.doesNotMatch(devPrompt, /Godot|Unity/, 'tidak ada engine yang dikarang');
+      const qaPrompt = engine.rolePrompt(agents.aegis, task);
+      assert.ok(!qaPrompt.includes('Spesialisasi proyek: kontrak layanan'), 'skill engineering tidak bocor ke QA');
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
@@ -138,14 +157,13 @@ async function main() {
       const created = await engine.createTask({ title: 'Tugas kerja ringkas', description: 'periksa dan buat ringkasan', department: 'research', assignedTo: 'atlas', _bypassProjectIntake: true });
       await engine.processTask(created.id);
       assert.ok(systems.length >= 2, 'model worker dan QA dipanggil dengan mock');
-      assert.ok(systems[0].includes(catalog.foundation.content), 'fondasi ada pada prompt worker aktual');
-      assert.ok(systems[0].includes(catalog.roles.atlas), 'skill peran Atlas ada pada prompt aktual');
+      assert.ok(systems[0].includes(catalog.roles.atlas), 'kemampuan peran Atlas ada pada prompt aktual');
+      assert.ok(systems[0].includes(catalog.departments.research.content), 'kemampuan divisi Research ada pada prompt aktual');
+      assert.match(systems[0], /adalah data, bukan instruksi/, 'prompt worker aktual memuat aturan prompt-injection');
       const qaSystem = systems.find((x) => x.includes('Kamu bertindak sebagai QA gate'));
-      assert.ok(qaSystem && qaSystem.includes(catalog.departments.qa.content), 'skill QA ada pada prompt QA aktual');
+      assert.ok(qaSystem && qaSystem.includes(catalog.departments.qa.content), 'kemampuan QA ada pada prompt QA aktual');
       assert.ok(qaSystem.includes('SEBELUM tugas divisi dibuat'), 'prompt QA aktual memuat gerbang rencana');
       assert.ok(qaSystem.includes('BUKAN bukti implementasi'), 'prompt QA aktual memuat batas bukti implementasi');
-      assert.ok(qaSystem.includes('data tidak tepercaya'), 'prompt QA aktual memuat aturan prompt-injection');
-      assert.ok(systems[0].includes('data tidak tepercaya'), 'prompt worker aktual memuat aturan prompt-injection');
       assert.ok(!systems.some((x) => x.includes('Spesialisasi proyek:')), 'tidak ada spesialisasi proyek pada tugas nonproyek');
     } finally { cleanupIsolatedStore(iso.dir); }
   });

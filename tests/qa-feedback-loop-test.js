@@ -109,7 +109,7 @@ async function main() {
 
       // 2) Feedback menyebut KEKURANGAN PERSIS dari sistem (bukan kalimat umum).
       assert.ok(Array.isArray(t.qaMissing) && t.qaMissing.length >= 1, 'qaMissing berisi daftar kekurangan');
-      assert.ok(t.qaMissing.some((m) => /form terhubung/i.test(m)), 'kekurangan persis: form belum terhubung -> ' + t.qaMissing.join('; '));
+      assert.ok(t.qaMissing.some((m) => /terhubung ke endpoint/i.test(m)), 'kekurangan persis: form belum terhubung -> ' + t.qaMissing.join('; '));
       assert.match(String(t.review.note || ''), /kontak belum dikirim|POST 200|Kekurangan/i, 'catatan QA tersimpan');
       assert.match(String(t.description || ''), /\[Perbaikan dari QA #1\]/, 'deskripsi memuat instruksi perbaikan');
       assert.match(String(t.description || ''), /Kekurangan persis:/, 'deskripsi memuat daftar kekurangan persis');

@@ -6,6 +6,7 @@ const { createIsolatedStore, cleanupIsolatedStore } = require('./helpers/isolate
 const { AgentEngine } = require('../lib/engine');
 const { LLMClient } = require('../lib/ollama');
 const { Toolbox } = require('../lib/tools');
+const { mapFixtureCoverage } = require('./helpers/project-spec-fixture');
 
 let pass = 0, fail = 0;
 
@@ -54,12 +55,15 @@ function makeEngine(store, responder) {
 async function createProject(engine, store, { audio = false } = {}) {
   const result = await engine.createTask({
     title: audio ? 'Proyek perlu audio dan musik' : 'Proyek API minimal',
-    description: audio ? 'Produk dengan soundtrack, SFX, dan musik.' : 'Sistem API sederhana untuk data pengguna.',
+    description: audio ? 'Produk dengan soundtrack, SFX, dan musik.' : 'Sistem API sederhana untuk data pengguna. Tanpa login dan tanpa akun.',
     mode: 'project',
   });
   for (let i = 0; i < 200; i++) {
     const p = store.get().projects.find((x) => x.id === result.id);
-    if (p?.plan && p?.team) return p;
+    if (p?.plan && p?.team) {
+      if (!audio) mapFixtureCoverage(engine, store, result.id);
+      return store.get().projects.find((x) => x.id === result.id);
+    }
     await new Promise((r) => setImmediate(r));
   }
   throw new Error('Nova mock tidak selesai membuat rencana');
@@ -80,7 +84,7 @@ async function main() {
         return JSON.stringify({ final: 'Implementasi mock selesai.' });
       });
       const p = await createProject(engine, iso.store);
-      const confirmed = await engine.confirmProject(p.id, { confirm: true });
+      const confirmed = await engine.confirmProject(p.id, { confirm: true, acceptAssumptions: true });
       assert.equal(confirmed.team.ready, true);
       assert.deepEqual(confirmed.team.members.map((m) => m.agentId).sort(), ['dev', 'vera']);
       assert.equal(confirmed.team.heads.length, 2, 'kepala Engineering dan QA jadi jalur sinkronisasi');
@@ -134,7 +138,7 @@ async function main() {
         return JSON.stringify({ final: 'ok' });
       });
       const p = await createProject(engine, iso.store);
-      await engine.confirmProject(p.id, { confirm: true });
+      await engine.confirmProject(p.id, { confirm: true, acceptAssumptions: true });
       iso.store.update((s) => { s.projects.find((x) => x.id === p.id).team.decisions.push({ at: Date.now(), text: 'Keputusan: API memakai JSON dan tidak menyimpan data sensitif.' }); });
       const taskBefore = iso.store.get().tasks.find((t) => t.planTaskId === 'T1');
       engine.addTaskChatMessage(taskBefore.id, 'Keputusan tugas: API tetap sederhana.', 'agent', 'dev');
@@ -182,7 +186,7 @@ async function main() {
         return JSON.stringify({ final: 'hasil revisi mock' });
       });
       const p = await createProject(engine, iso.store);
-      await engine.confirmProject(p.id, { confirm: true });
+      await engine.confirmProject(p.id, { confirm: true, acceptAssumptions: true });
       const task = iso.store.get().tasks.find((t) => t.planTaskId === 'T1');
       const owner = 'dev';
       // Matikan timer retry otomatis agar setiap batas diuji secara deterministik.
@@ -216,7 +220,7 @@ async function main() {
         throw err;
       });
       const p = await createProject(engine, iso.store);
-      await engine.confirmProject(p.id, { confirm: true });
+      await engine.confirmProject(p.id, { confirm: true, acceptAssumptions: true });
       const task = iso.store.get().tasks.find((t) => t.planTaskId === 'T1');
       await engine.processTask(task.id);
       const after = iso.store.get().tasks.find((t) => t.id === task.id);

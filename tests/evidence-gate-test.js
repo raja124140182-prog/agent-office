@@ -98,7 +98,7 @@ async function main() {
       assert.notEqual(t.status, 'done', 'placeholder-only TIDAK boleh DONE (status=' + t.status + ')');
       assert.equal(t.review.evidence.ok, false);
       // Screenshot lokal TIDAK wajib untuk tugas visual (kebijakan render luar). Tapi bukti nyata lain tetap wajib.
-      for (const want of ['contacts.db', 'read-back', 'diff', 'placeholder']) {
+      for (const want of ['berkas penyimpanan', 'read-back', 'diff', 'placeholder']) {
         assert.ok(t.review.evidence.missing.some((m) => m.includes(want)), `harus menolak karena ${want}: ${t.review.evidence.missing.join('; ')}`);
       }
       assert.ok(!t.review.evidence.missing.some((m) => m.includes('screenshot_url')), 'screenshot lokal tidak boleh jadi blokir tugas visual: ' + t.review.evidence.missing.join('; '));
@@ -185,8 +185,8 @@ async function main() {
       assert.match(t.result, /\$ sqlite3 contacts\.db/);
       assert.match(t.result, /Halo Studio Arunika/);
       assert.match(t.result, /contacts\.db \| \d+ byte \| header SQLite=YA/);
-      assert.match(t.result, /Isi read-back pesan tes dari DB/);
-      assert.match(t.result, /Bukti POST \(status \+ body respons\)/);
+      assert.match(t.result, /Isi read-back data dari penyimpanan/);
+      assert.match(t.result, /Bukti pemanggilan layanan \(status \+ body respons\)/);
       assert.match(t.result, /!\[Bukti screenshot\]\(screenshots\/bukti\.png\)/, 'PNG tersemat agar bisa dibuka di UI');
       assert.equal(ev.screenshots.length, 1);
       assert.equal(ev.db.sqlite, true);

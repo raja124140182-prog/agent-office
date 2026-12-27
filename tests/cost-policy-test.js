@@ -8,18 +8,12 @@ const iso = createIsolatedStore('ao-cost-policy-');
 try {
   const engine = new AgentEngine({ store: iso.store, llm: {}, tools: {} });
   const policy = engine.buildCostPolicy();
-  const cloudflare = policy.entries.find((item) => item.service.startsWith('Cloudflare Workers AI'));
-  const llm = policy.entries.find((item) => item.service.startsWith('LLM'));
-  const pollinations = policy.entries.find((item) => /Pollinations/.test(item.service));
-  assert.equal(cloudflare.verified, true);
-  assert.match(cloudflare.source, /^https:\/\/developers\.cloudflare\.com\/workers-ai\/platform\/pricing\//);
-  assert.match(cloudflare.checkedAt, /^\d{4}-\d{2}-\d{2}$/);
-  assert.match(cloudflare.limits, /10\.000 Neurons per hari/);
-  assert.match(cloudflare.limits, /\$0\.011\/1\.000 Neurons/);
-  assert.match(cloudflare.fallback, /jangan upgrade/);
-  assert.equal(llm.verified, false, 'local provider configuration is not pricing evidence');
-  assert.equal(llm.free, null);
-  assert.equal(pollinations.verified, false, 'absence of an API key is not evidence of free service');
+  assert.equal(policy.checkedAt, null, 'build/spec time bukan waktu pemeriksaan harga nyata');
+  assert.ok(policy.entries.length > 0);
+  assert.ok(policy.entries.every((entry) => entry.verified === false && entry.free === null), 'tanpa pemeriksaan sumber terkini semua biaya fail-closed');
+  assert.ok(policy.entries.every((entry) => entry.checkedAt === null), 'tanggal build tidak diklaim sebagai checkedAt');
+  assert.ok(policy.entries.every((entry) => /belum diperiksa|belum dipilih/i.test(entry.source)));
+  assert.ok(policy.entries.every((entry) => entry.limits && entry.fallback), 'peringatan tetap memuat batas dan fallback');
   assert.equal(policy.evidenceRequiredByUser, false);
 
   const base = { id: 'cost-project', title: 'Cost project', prompt: 'Build a static site.', originalBrief: 'Build a static site.', feedback: [], revisions: [], currentSpecVersion: 1 };
@@ -33,8 +27,12 @@ try {
   const requiredSpec = engine.buildSharedSpec(sourceRequired, plan, {});
   assert.equal(requiredSpec.cost.evidenceRequiredByUser, true);
   assert.equal(requiredSpec.cost.gate, 'source_required_by_user');
+  const current = engine.buildFinalSpecification(sourceRequired);
+  const requiredPlan = { ...plan, specVersion: current.version, specHash: current.hash, sharedSpec: requiredSpec };
+  const requiredQa = engine.qaReviewPlan(sourceRequired, requiredPlan);
+  assert.equal(requiredQa.shortfalls.some((item) => item.type === 'cost'), true, 'sumber wajib yang belum diverifikasi memblokir QA rencana');
 
-  console.log('PASS cost policy: sourced free allocation, dated check, limits/fallback, unverified billing warning, user evidence gate');
+  console.log('PASS cost policy: fail-closed unverified services, null check dates, limits/fallback, and user evidence gate');
   console.log('Total: 1, Lulus: 1, Gagal: 0');
 } finally {
   cleanupIsolatedStore(iso.dir);

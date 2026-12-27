@@ -24,13 +24,14 @@ function testMergeAndLedger() {
 }
 
 function testExplicitReplaceRemoveAndAmbiguity() {
-  const spec = buildCurrentSpec('Use SQLite for local persistence. Keep the interface minimal.', [
-    createRevision(1, 'Replace SQLite for local persistence with hosted storage.'),
+  const spec = buildCurrentSpec('Use SQLite for local database persistence. Keep the interface minimal.', [
+    createRevision(1, 'Replace SQLite for local database persistence with Supabase.'),
     createRevision(2, 'Remove the interface minimal requirement.'),
     createRevision(3, 'Remove nonexistent requirement.'),
   ], 4);
   assert.ok(spec.requirements.some((item) => item.status === 'superseded' && /SQLite/.test(item.description)));
-  assert.ok(spec.requirements.some((item) => item.status === 'active' && /hosted storage/.test(item.description)));
+  assert.ok(spec.requirements.some((item) => item.status === 'active' && /Supabase/.test(item.description)));
+  assert.equal(spec.requirements.find((item) => item.status === 'active' && /Supabase/.test(item.description)).category, 'database', 'replace mewarisi kategori role database');
   assert.ok(spec.requirements.some((item) => item.status === 'removed' && /interface minimal/.test(item.description)));
   assert.equal(spec.conflicts.length, 1, 'unknown destructive target is held for clarification');
 }
@@ -86,6 +87,12 @@ function testNaturalRevisionLedger() {
   assert.ok(negatedChoice.requirements.some((item) => item.status === 'removed' && /SQLite/.test(item.description)));
   assert.ok(negatedChoice.requirements.some((item) => item.status === 'active' && /Supabase/.test(item.description)));
   assert.equal(negatedChoice.architecture.technologies.decisions.at(-1).value, 'Supabase');
+  assert.equal(negatedChoice.architecture.technologies.decisions.at(-1).role, 'database', 'teknologi tetap berada di role database');
+
+  const nonStackLanguage = buildCurrentSpec('The result should become greener, be accepted, and run faster in Indonesian.', [], 1);
+  assert.equal(nonStackLanguage.architecture.technologies.status, 'undecided', 'kata hasil, quality, dan bahasa manusia bukan stack');
+  const shortWords = buildCurrentSpec('Use language with the words yang, untuk, dan dengan.', [], 1);
+  assert.equal(shortWords.architecture.technologies.status, 'undecided', 'function words tidak terdeteksi sebagai teknologi');
 
   const stillAmbiguous = buildCurrentSpec('Persist account records. Persist billing records.', [createRevision(1, 'Hapus records')], 2);
   assert.equal(stillAmbiguous.conflicts[0].status, 'unresolved');

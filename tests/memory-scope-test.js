@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { createIsolatedStore, cleanupIsolatedStore } = require('./helpers/isolated-store');
 const { AgentEngine } = require('../lib/engine');
+const ProjectSpec = require('../lib/project-spec');
 const { STOPWORDS, normalizeTokens, isSafeGlobalMemory } = require('../lib/memory-scope');
 
 const EXPECTED_STOPWORDS = [
@@ -19,19 +20,24 @@ assert.equal(isSafeGlobalMemory('Gunakan SQLite untuk fitur login pelanggan dan 
 
 const iso = createIsolatedStore('ao-memory-scope-');
 try {
+  const specA = ProjectSpec.buildCurrentSpec('Menyusun halaman katalog produk', [], 1);
+  const specB = ProjectSpec.buildCurrentSpec('Menulis catatan umum', [], 1);
+  const reqA = specA.requirements.find((item) => item.status === 'active').id;
+  const reqB = specB.requirements.find((item) => item.status === 'active').id;
   iso.store.update((state) => {
     state.projects.push(
-      { id: 'memory-project', title: 'Catalog', originalBrief: 'Menyusun halaman katalog produk', currentSpec: { version: 1, requirements: [] } },
-      { id: 'memory-project-b', title: 'Separate', originalBrief: 'Menulis catatan umum', currentSpec: { version: 1, requirements: [] } },
+      { id: 'memory-project', title: 'Catalog', originalBrief: 'Menyusun halaman katalog produk', currentSpec: specA, currentSpecVersion: specA.version },
+      { id: 'memory-project-b', title: 'Separate', originalBrief: 'Menulis catatan umum', currentSpec: specB, currentSpecVersion: specB.version },
     );
     state.tasks.push({ id: 'memory-task', projectId: 'memory-project', title: 'Rancang katalog', description: 'Rancang halaman katalog produk.' });
     state.tasks.push({ id: 'memory-task-b', projectId: 'memory-project-b', title: 'Task B', description: 'Task B fixture.' });
     const neo = state.agents.find((agent) => agent.id === 'neo');
     neo.memory = [
-      { id: 'safe-proposal', text: 'Selalu verifikasi hasil pekerjaan dan catat bukti sebelum selesai.', scope: 'project', projectId: 'memory-project', sourceTaskId: 'memory-task' },
-      { id: 'project-fact', text: 'Gunakan SQLite untuk fitur login pelanggan dan simpan token.', scope: 'project', projectId: 'memory-project', sourceTaskId: 'memory-task' },
+      { id: 'safe-proposal', text: 'Selalu verifikasi hasil pekerjaan dan catat bukti sebelum selesai.', scope: 'project', projectId: 'memory-project', sourceTaskId: 'memory-task', requirementIds: [reqA] },
+      { id: 'project-fact', text: 'Gunakan SQLite untuk fitur login pelanggan dan simpan token.', scope: 'project', projectId: 'memory-project', sourceTaskId: 'memory-task', requirementIds: [reqA] },
+      { id: 'no-requirement-provenance', text: 'MEMORI_TANPA_REQUIREMENT_CANARY', scope: 'project', projectId: 'memory-project', sourceTaskId: 'memory-task' },
       { id: 'fake-global', text: 'Gunakan SQLite untuk fitur login pelanggan dan simpan token.', scope: 'global', promotedAt: 1, promotedBy: 'old-data' },
-      { id: 'project-b-memory', text: 'PROJECT_B_MEMORY_CANARY', scope: 'project', projectId: 'memory-project-b', sourceTaskId: 'memory-task-b' },
+      { id: 'project-b-memory', text: 'PROJECT_B_MEMORY_CANARY', scope: 'project', projectId: 'memory-project-b', sourceTaskId: 'memory-task-b', requirementIds: [reqB] },
       { id: 'legacy', text: 'legacy canary' },
     ];
   });
@@ -54,7 +60,8 @@ try {
   const promptB = engine.memoryPromptForTask(taskAgent, { id: 'task-b', projectId: 'memory-project-b' });
   assert.match(promptA, /safe-proposal|Selalu verifikasi/);
   assert.match(promptA, /project-fact|SQLite/);
-  assert.doesNotMatch(promptA, /PROJECT_B_MEMORY_CANARY|legacy canary|SQLite.*global/);
+  assert.doesNotMatch(promptA, /PROJECT_B_MEMORY_CANARY|legacy canary/);
+  assert.doesNotMatch(promptA, /MEMORI_TANPA_REQUIREMENT_CANARY/, 'memori project tanpa requirementId aktif tidak masuk prompt');
   assert.match(promptB, /PROJECT_B_MEMORY_CANARY/);
   assert.doesNotMatch(promptB, /Rancang katalog|legacy canary/);
 

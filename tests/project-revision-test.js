@@ -76,12 +76,12 @@ function planRevisi() {
     })),
     divisions: [
       { dept: 'engineering', goal: 'Backend + frontend Kana Cafe sesuai revisi', tasks: [
-        { id: 'T1', title: 'Backend SQLite menu/pesanan/pembayaran + idempotency key', description: 'Node.js + SQLite, POST menu/pesanan/pembayaran, idempotency key anti pembayaran berlipat.', dependsOn: [], doneCriteria: 'POST 200/201 + body respons + SELECT read-back; 10x key sama tidak berlipat (SELECT COUNT).' },
-        { id: 'T2', title: 'Admin login + kelola menu/pesanan', description: 'Login admin pemilik, CRUD menu/harga, verifikasi terima/tolak pembayaran. Website untuk dijual.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti POST/GET admin + tampil di web.' },
-        { id: 'T3', title: 'Halaman pembeli responsif + barcode statis', description: 'Pembeli tambah pesanan, nomor meja/nama, riwayat, status, bukti foto, barcode statis total manual; stok habis tidak bisa dipesan; bukan QRIS dinamis dan tanpa gateway. Design clover berdaun empat garis coklat abu isi putih tulang tulisan hijau.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti render desktop & mobile.' },
+        { id: 'T1', title: 'Backend SQLite menu/pesanan/pembayaran + idempotency key', description: 'Buat web Kana Cafe dengan backend SQLite dan form kontak. Node.js + SQLite, POST menu/pesanan/pembayaran, idempotency key khusus anti pembayaran berlipat klik terus.', dependsOn: [], doneCriteria: 'POST 200/201 + body respons + SELECT read-back; tes 10x key sama tidak berlipat SELECT COUNT.' },
+        { id: 'T2', title: 'Admin login + kelola menu/pesanan', description: 'Login admin pemilik, admin menu/harga tambah/edit/hapus + admin pesanan/pembayaran verifikasi terima/tolak, tersimpan SQLite tampil di web. Website untuk dijual.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti POST/GET admin + tampil di web.' },
+        { id: 'T3', title: 'Halaman pembeli responsif + barcode statis', description: 'Web Kana Cafe responsif tab/PC/laptop/Android/iOS. Pembeli tambah pesanan sendiri, nomor meja/nama, stok habis, riwayat, status pending/diterima/ditolak, bukti pembayaran foto. Pembayaran barcode STATIS, pembeli masukkan total manual sendiri, bukan QRIS dinamis/tanpa gateway. Design clover berdaun empat garis coklat abu isi putih tulang tulisan hijau.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti render desktop & mobile.' },
       ] },
       { dept: 'ops', goal: 'Hosting gratis terbukti', tasks: [
-        { id: 'T4', title: 'Verifikasi hosting online gratis SQLite', description: 'Cari layanan gratis yang terbukti: sumber resmi, tanggal cek, batas free tier, fallback.', dependsOn: [], doneCriteria: 'URL sumber resmi + tanggal cek + batas free tier + fallback.' },
+        { id: 'T4', title: 'Verifikasi hosting online gratis SQLite', description: 'Hosting online gratis SQLite TERBUKTI (layanan, URL sumber resmi, tanggal cek, batas free tier/persistensi/sleep, fallback bila belum terbukti); tidak bayar layanan.', dependsOn: [], doneCriteria: 'URL sumber resmi + tanggal cek + batas free tier + fallback.' },
       ] },
       { dept: 'qa', goal: 'Verifikasi ulang bukti read-only', tasks: [
         { id: 'T5', title: 'Verifikasi bukti nyata terhadap revisi user', description: 'Periksa isi diff, output tes, POST/SELECT, bukti render luar + mobile.', dependsOn: ['T1', 'T2', 'T3', 'T4'], doneCriteria: 'Semua bukti tahap sebelumnya terverifikasi PASS.' },
@@ -188,7 +188,7 @@ async function main() {
       assert.equal(after.planHistory.length, 1, 'versi lama disimpan dalam histori');
       assert.match(after.planHistory[0].planText, /Rencana Proyek:/, 'histori mempertahankan isi rencana awal lengkap');
       assert.equal(calls, 2, 'Nova menyusun ulang rencana sekali');
-      assert.match(prompts[1], /MASUKAN\/KONFIRMASI USER SEBELUMNYA/, 'revisi diteruskan ke Nova di prompt');
+      assert.match(prompts[1], /CURRENT_SPEC/, 'revisi diteruskan ke Nova lewat CURRENT_SPEC di prompt');
       assert.ok(prompts[1].includes('idempotency key'), 'butir revisi ada di prompt Nova');
 
       const afterTitles = after.plan.divisions.flatMap((d) => d.tasks.map((t) => t.title));

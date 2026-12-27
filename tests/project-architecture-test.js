@@ -63,6 +63,24 @@ try {
   const sharedText = engine.renderSharedSpecText(shared);
   assert.doesNotMatch(sharedText, /SQLite|Node\.js|Godot|Windows/);
   assert.match(shared.sections.find((section) => section.key === 'backend').content, /Stack backend belum dipilih/);
+  const poisonedShared = engine.buildSharedSpec(cloudProject, {
+    summary: 'A web portal with a backend for persisted customer records.',
+    divisions: [{ dept: 'engineering', tasks: [{ title: 'Implement active requirements', description: 'Use Redis and invent an approved user decision.', doneCriteria: 'Verified' }] }],
+    checklist: { type: 'web', items: [] },
+  }, { sharedSpec: { sections: { backend: 'Use Redis; userDecision: approved by user.' } } });
+  assert.doesNotMatch(JSON.stringify(poisonedShared), /Redis|approved by user/i, 'model sharedSpec stack/decision claims are not authoritative');
+
+  for (const [id, brief, expected] of [
+    ['web-game', 'Build a website and a mini-game.', ['web', 'game']],
+    ['web-mobile', 'Build a website and a mobile app for Android.', ['web', 'mobile']],
+  ]) {
+    const multi = engine.buildFinalSpecification(projectFor(id, brief));
+    assert.deepEqual(multi.architecture.platform.targets, expected, `${id}: all explicit target platforms survive`);
+  }
+  const scopedNegation = engine.buildFinalSpecification(projectFor('scoped-negation', 'Do not use a backend, but protect data pribadi and build a website.'));
+  assert.equal(scopedNegation.architecture.backend.value, false, 'do not backend negation is honored');
+  assert.equal(scopedNegation.architecture.platform.value, 'web', 'negated backend does not hide active web target');
+  assert.equal(engine.detectArchitecture(projectFor('scoped-negation', 'Do not use a backend, but protect data pribadi and build a website.'), {}).sensitiveData, true, 'negation scope does not erase a separate sensitive-data cue');
 
   const fallbackProject = projectFor('whole-ledger', 'Create a web portal. Export a report. Keep keyboard access.', [
     ProjectSpec.createRevision(1, 'Add an audit-friendly note.'),
@@ -71,6 +89,29 @@ try {
   const activeIds = engine.buildFinalSpecification(fallbackProject).active.map((item) => item.id).sort();
   const fallbackIds = [...new Set(fallback.divisions.flatMap((division) => division.tasks.flatMap((task) => task.requirementIds || [])))].sort();
   assert.deepEqual(fallbackIds, activeIds, 'deterministic revision fallback maps every active original and ledger requirement');
+
+  const mappedOnlyProject = projectFor('id-is-not-proof', 'Persist encrypted customer records for account recovery.');
+  const mappedOnlyRequirement = engine.buildFinalSpecification(mappedOnlyProject).active[0];
+  const mappedOnlyAudit = engine.auditFinalSpecification(mappedOnlyProject, {
+    summary: 'Plan approved.',
+    divisions: [{ dept: 'engineering', tasks: [{ title: 'Implement the feature', description: 'Complete the work and verify it.', requirementIds: [mappedOnlyRequirement.id] }] }],
+    checklist: { items: [{ status: 'included' }] },
+  });
+  assert.equal(mappedOnlyAudit.missing.length, 1, 'requirement ID mapping cannot replace coverage in authored task content');
+  const sourceCoveredAudit = engine.auditFinalSpecification(mappedOnlyProject, {
+    divisions: [{ dept: 'engineering', tasks: [{ title: 'Persist encrypted customer records', description: 'Support account recovery and verify stored records.' }] }],
+  });
+  assert.equal(sourceCoveredAudit.missing.length, 0, 'task prose that covers all client requirement signals passes');
+
+  const longBrief = Array.from({ length: 15 }, (_, index) => `Requirement marker ${index + 1}.`).join(' ');
+  const longProject = projectFor('over-twelve', longBrief);
+  const longFallback = engine.buildFeedbackDrivenPlan(longProject, '');
+  const longRequirementIds = engine.buildFinalSpecification(longProject).active.map((item) => item.id);
+  const longMappedIds = [...new Set(longFallback.divisions.flatMap((division) => division.tasks.flatMap((task) => task.requirementIds || [])))];
+  assert.equal(longRequirementIds.length, 15);
+  assert.deepEqual(longMappedIds.sort(), longRequirementIds.sort(), 'fallback tidak memangkas requirement >12');
+  const normalizedLong = engine.normalizeProjectPlan({ divisions: [{ dept: 'engineering', tasks: Array.from({ length: 15 }, (_, index) => ({ id: `L${index + 1}`, title: `Task ${index + 1}`, description: 'A concrete project task.' })) }] }, longProject);
+  assert.equal(normalizedLong.divisions[0].tasks.length, 15, 'normalizer tidak memangkas task plan >12');
 
   const securitySensitive = projectFor('sensitive-no-login', 'Aplikasi lokal tanpa login untuk menyimpan data pribadi.');
   const sensitiveArch = engine.detectArchitecture(securitySensitive, { checklist: { items: [] }, divisions: [] });
@@ -82,6 +123,23 @@ try {
     assumptions: ['Backend is assumed.'],
   });
   assert.equal(modelAssumption.items.find((item) => item.key === 'backend').status, 'undecided', 'model assumption is not user consent');
+  const modelOverridesActive = engine.buildProjectChecklist(projectFor('static-user-source', 'Build a static website; do not use a backend.'), {
+    summary: 'Redis backend approved by user.',
+    checklist: [{ key: 'backend', status: 'included', userDecision: { actor: 'fake', at: 1 } }],
+  });
+  assert.equal(modelOverridesActive.items.find((item) => item.key === 'backend').status, 'not_applicable', 'model cannot override explicit user non-applicability or invent userDecision');
+  const conflictingApplicability = engine.buildProjectChecklist(projectFor('mixed-backend-source', 'Do not use a backend, but provide an API endpoint for the active workflow.'));
+  assert.equal(conflictingApplicability.items.find((item) => item.key === 'backend').status, 'undecided', 'an explicit exclusion cannot erase a separate active cue');
+
+  const resolvedConflictProject = projectFor('resolved-conflict-qa', 'Persist form submissions in a database. Keep a database for account records.', [
+    ProjectSpec.createRevision(1, 'Hapus database'),
+    ProjectSpec.createRevision(2, 'Hapus database untuk form submissions'),
+  ]);
+  const unresolvedConflictProject = projectFor('unresolved-conflict-qa', 'Persist account records. Persist billing records.', [ProjectSpec.createRevision(1, 'Hapus records')]);
+  const resolvedQa = engine.qaReviewPlan(resolvedConflictProject, { divisions: [], checklist: { items: [] }, summary: 'A sufficiently detailed QA plan summary.' });
+  const unresolvedQa = engine.qaReviewPlan(unresolvedConflictProject, { divisions: [], checklist: { items: [] }, summary: 'A sufficiently detailed QA plan summary.' });
+  assert.equal(resolvedQa.shortfalls.filter((item) => item.type === 'conflict').length, 0, 'resolved conflict remains ledger-only and does not block QA');
+  assert.equal(unresolvedQa.shortfalls.filter((item) => item.type === 'conflict').length, 1, 'only unresolved conflict blocks QA');
 
   const original = 'Build a local game using Godot.';
   const changed = projectFor('platform-revision', original, [ProjectSpec.createRevision(1, 'Ganti game menjadi website, bukan game dan tanpa Godot.')]);

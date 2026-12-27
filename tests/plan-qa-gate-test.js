@@ -79,20 +79,20 @@ function completePlan() {
     divisions: [
       { dept: 'engineering', goal: 'Bangun backend + frontend', tasks: [
         {
-          id: 'T1', title: 'Backend SQLite + endpoint kontak',
-          description: 'Buat server Node.js, tabel pesan di contacts.db, endpoint POST /api/contact.',
+          id: 'T1', title: 'Backend penyimpan pesan kontak untuk pengguna',
+          description: 'Buat backend untuk website profil client. Simpan pesan kontak pengguna di database. Tanpa login pengguna.',
           dependsOn: [], doneCriteria: 'POST 200/201 + baris tersimpan terbaca lewat SELECT read-back.',
         },
         {
-          id: 'T2', title: 'Frontend halaman profil + form kontak',
-          description: 'Buat index.html dengan form kontak yang terhubung ke endpoint /api/contact.',
+          id: 'T2', title: 'Website profil client + form kontak',
+          description: 'Buat website profil client dengan form kontak untuk pengguna, tanpa login pengguna.',
           dependsOn: ['T1'], doneCriteria: 'File berubah dan form terhubung endpoint.',
         },
       ] },
       { dept: 'qa', goal: 'Verifikasi bukti read-only', tasks: [
         {
           id: 'T3', title: 'Verifikasi bukti nyata read-only',
-          description: 'Periksa isi diff, output tes, bukti POST/SELECT tahap sebelumnya.',
+          description: 'Lengkapi tujuan, QA, kriteria selesai, dan putuskan checklist. Periksa isi diff, output tes, bukti POST/SELECT tahap sebelumnya.',
           dependsOn: ['T1', 'T2'], doneCriteria: 'Semua bukti tahap sebelumnya terverifikasi PASS.',
         },
       ] },
@@ -263,7 +263,7 @@ async function main() {
       });
       const res = await engine.createTask({
         title: 'Website profil client',
-        description: 'buatkan website profil client untuk pengguna dengan backend sqlite penyimpan pesan kontak',
+        description: 'buatkan website profil client untuk pengguna dengan backend penyimpan pesan kontak tanpa login pengguna',
         mode: 'project',
       });
       const first = await waitPlan(store, res.id, (x) => !!x.planQa);
@@ -275,7 +275,9 @@ async function main() {
       assert.equal(afterFeedback.id, res.id, 'proyek sama');
       assert.equal(store.get().projects.length, 1, 'tidak ada proyek duplikat');
       assert.equal(planCalls, 2, 'Nova menyusun ulang sekali');
-      assert.match(prompts[1], /MASUKAN\/KONFIRMASI USER SEBELUMNYA/, 'feedback user diteruskan ke Nova');
+      assert.match(prompts[1], /CURRENT_SPEC/, 'prompt Nova memakai satu blok CURRENT_SPEC');
+      assert.match(prompts[1], /Lengkapi tujuan, QA, kriteria selesai, dan putuskan checklist/, 'feedback user masuk sebagai requirement aktif di CURRENT_SPEC');
+      assert.doesNotMatch(prompts[1], /SPESIFIKASI BERSAMA|rencana lama|riwayat chat/i, 'prompt Nova tidak membawa konteks proyek lain/legacy');
       assert.equal(afterFeedback.planQa.approved, true, 'rencana revisi lolos QA: ' + JSON.stringify(afterFeedback.planQa.shortfalls));
       assert.equal(afterFeedback.planQa.shortfalls.length, 0, 'tanpa kekurangan');
       assert.match(String(afterFeedback.planText || ''), /Gerbang QA rencana \(Aegis\): LOLOS/);
@@ -296,7 +298,8 @@ async function main() {
       assert.ok(confirmed.sharedSpec && Array.isArray(confirmed.sharedSpec.sections), 'sharedSpec tersimpan');
       assert.match(String(confirmed.sharedSpecText || ''), /SPESIFIKASI BERSAMA/);
       const block = engine.projectSpecBlock(tasks[0]);
-      assert.match(block, /SPESIFIKASI BERSAMA PROYEK/, 'prompt divisi mendapat blok spesifikasi bersama');
+      assert.match(block, /CURRENT_SPEC/, 'prompt divisi mendapat blok CURRENT_SPEC');
+      assert.doesNotMatch(block, /SPESIFIKASI BERSAMA/, 'tidak ada blok spesifikasi kedua yang bertumpuk');
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
@@ -311,7 +314,7 @@ async function main() {
       });
       const res = await engine.createTask({
         title: 'Website profil client',
-        description: 'buatkan website profil client untuk pengguna dengan backend sqlite penyimpan pesan kontak',
+        description: 'buatkan website profil client untuk pengguna dengan backend penyimpan pesan kontak tanpa login pengguna',
         mode: 'project',
       });
       const p = await waitPlan(store, res.id, (x) => !!x.planQa);
@@ -325,26 +328,25 @@ async function main() {
       }
       assert.equal(spec.undecided.length, 0, 'tidak ada bagian yang belum diputuskan');
 
-      // Kriteria DONE bersyarat arsitektur: backend penyimpan data → POST + SQLite + SELECT.
+      // Kriteria DONE bersyarat arsitektur mengikuti storage yang dinyatakan, tanpa protocol default.
       assert.equal(spec.architecture.backend, true, 'arsitektur backend terdeteksi');
       assert.equal(spec.architecture.storesData, true, 'arsitektur simpan data terdeteksi');
       const backendDone = spec.doneCriteria.find((d) => d.stage === 'backend');
       assert.equal(backendDone.applies, true);
-      assert.match(backendDone.criteria, /POST/);
-      assert.match(backendDone.criteria, /sqlite/i);
-      assert.match(backendDone.criteria, /SELECT/);
+      assert.match(backendDone.criteria, /mekanisme yang dinyatakan/i);
+      assert.match(backendDone.criteria, /read-back/i);
+      assert.doesNotMatch(backendDone.criteria, /SQLite|POST|SELECT/i, 'kriteria tidak memilih teknologi/protocol default');
       const setupDone = spec.doneCriteria.find((d) => d.stage === 'setup');
-      assert.match(setupDone.criteria, /run_command/i);
-      assert.match(setupDone.criteria, /Tidak menuntut POST\/SELECT/i);
+      assert.match(setupDone.criteria, /requirement aktif/i);
       const frontendDone = spec.doneCriteria.find((d) => d.stage === 'frontend');
-      assert.match(frontendDone.criteria, /form terhubung endpoint/i);
+      assert.match(frontendDone.criteria, /perilaku antarmuka\/klien/i);
       const visualDone = spec.doneCriteria.find((d) => d.stage === 'visual');
-      assert.match(visualDone.criteria, /Screenshot lokal tidak wajib/i);
+      assert.match(visualDone.criteria, /artefak atau bukti render/i);
       const qaDone = spec.doneCriteria.find((d) => d.stage === 'qa');
       assert.match(qaDone.criteria, /Read-only/i);
       assert.match(qaDone.criteria, /isi diff/i);
 
-      // Proyek tanpa penyimpanan data: backend tidak menuntut SQLite/SELECT.
+      // Proyek tanpa penyimpanan data: backend tidak menuntut database/SELECT.
       const noDataSpec = engine.buildSharedSpec(
         { title: 'Landing page statis', prompt: 'landing page statis untuk profil, tanpa database' },
         { summary: 'Landing page statis tanpa database', divisions: [{ dept: 'engineering', tasks: [{ title: 'Buat landing', description: 'HTML statis', doneCriteria: 'file berubah' }] }], checklist: { type: 'web', items: [{ key: 'data', status: 'excluded' }, { key: 'backend', status: 'excluded' }] } },
@@ -356,15 +358,15 @@ async function main() {
 
       // Batasan biaya: hanya layanan gratis yang sudah terbukti (sumber + tanggal + batas + fallback).
       assert.ok(spec.cost && Array.isArray(spec.cost.entries) && spec.cost.entries.length >= 2);
-      assert.match(spec.cost.policy, /Hanya layanan gratis yang sudah terbukti/i);
+       assert.match(spec.cost.policy, /Hanya layanan gratis yang sudah diverifikasi/i);
       for (const e of spec.cost.entries) {
         assert.ok(e.source, 'ada sumber');
-        assert.match(String(e.checkedAt), /^\d{4}-\d{2}-\d{2}$/, 'ada tanggal cek');
+         assert.equal(e.checkedAt, null, 'tanggal build tidak dianggap sebagai pemeriksaan sumber harga');
         assert.ok(e.limits, 'ada batas');
         assert.ok(e.fallback, 'ada fallback');
       }
       assert.ok(spec.cost.entries.some((e) => e.verified === false && /hosting/i.test(e.service)), 'layanan belum terbukti ditandai verified:false');
-      assert.ok(spec.cost.entries.some((e) => e.verified === true && /Cloudflare|Pollinations/i.test(e.service)), 'layanan gambar gratis terbukti tercatat');
+       assert.ok(spec.cost.entries.every((e) => e.verified === false && e.free === null), 'layanan tanpa pemeriksaan aktual tetap belum terverifikasi');
       assert.match(String(p.sharedSpecText || ''), /Kriteria DONE per tahap \(bersyarat arsitektur\)/);
     } finally { cleanupIsolatedStore(iso.dir); }
   });

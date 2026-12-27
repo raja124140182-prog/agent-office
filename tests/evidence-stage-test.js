@@ -141,7 +141,7 @@ async function main() {
       const ev = engine.verifyEvidence(t);
       assert.equal(ev.stage, 'backend');
       assert.equal(ev.ok, false, 'backend tanpa POST/SELECT harus ditolak');
-      assert.ok(ev.missing.some((m) => /POST/i.test(m)), 'harus menuntut bukti POST: ' + ev.missing.join('; '));
+      assert.ok(ev.missing.some((m) => /pemanggilan layanan/i.test(m)), 'harus menuntut bukti pemanggilan layanan: ' + ev.missing.join('; '));
       assert.ok(ev.missing.some((m) => /read-back|SELECT/i.test(m)), 'harus menuntut read-back SELECT: ' + ev.missing.join('; '));
       assert.equal(ev.needsDb, true);
       assert.equal(ev.postProofs.length, 0);
@@ -251,7 +251,7 @@ async function main() {
         const done = store.get().tasks.find((x) => x.id === task.id);
         assert.equal(done.status, 'done', 'backend berbukti lengkap harus DONE: ' + (done.review?.note || ''));
         assert.equal(done.review.evidence.ok, true);
-        assert.match(done.result, /Bukti POST \(status \+ body respons\)/);
+        assert.match(done.result, /Bukti pemanggilan layanan \(status \+ body respons\)/);
       } finally {
         srv.close();
       }
