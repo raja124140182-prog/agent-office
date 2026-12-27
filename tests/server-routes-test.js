@@ -176,11 +176,16 @@ async function main() {
     const agentsBefore = (await request('GET', '/api/state')).body.agents.map((a) => `${a.id}:${a.model}`).join('|');
     const created = await request('POST', '/api/task', {
       title: 'Tugas model khusus', description: 'uji model per tugas', department: 'engineering',
-      model: 'oc/deepseek-v4.1-flash-free', _bypassProjectIntake: true, _skipAutoRun: true,
+      model: 'oc/deepseek-v4.1-flash-free',
     });
     assert.equal(created.status, 201, 'POST /api/task 201');
     const createdTask = (await request('GET', '/api/state')).body.tasks.find((t) => t.id === created.body.task.id);
     assert.equal(createdTask.model, 'oc/deepseek-v4.1-flash-free', 'model per tugas tersimpan');
+    const bypassProjectTask = await request('POST', '/api/task', {
+      title: 'Bypass project gate', description: 'attempt to create a task under a project without confirming its plan',
+      projectId: 'project-fixture', specVersion: 1, requirementIds: ['req-fixture'],
+    });
+    assert.equal(bypassProjectTask.status, 400, 'API menolak relasi project/spec/requirements yang dapat melewati QA dan konfirmasi');
     const agentsAfter = (await request('GET', '/api/state')).body.agents.map((a) => `${a.id}:${a.model}`).join('|');
     assert.equal(agentsAfter, agentsBefore, 'mapping model per agen tidak berubah');
 

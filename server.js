@@ -327,7 +327,12 @@ class AgentOfficeServer {
     if (p === '/api/task' && method === 'POST') {
       const body = await this.readBody(req);
       try {
-        const result = await engine.createTask(body);
+        const protectedFields = ['projectId', 'specVersion', 'requirementIds', 'planTaskId', 'teamPartId', 'teamOwnerId', '_bypassProjectIntake', '_planTaskId'];
+        const bypassField = protectedFields.find((field) => Object.prototype.hasOwnProperty.call(body || {}, field));
+        if (bypassField) return this.send(res, 400, { ok: false, error: `Field internal ${bypassField} tidak diizinkan pada endpoint pembuatan tugas publik.` });
+        const allowed = ['title', 'description', 'department', 'priority', 'parentId', 'mode', 'requiresFile', 'model'];
+        const safeBody = Object.fromEntries(Object.entries(body || {}).filter(([key]) => allowed.includes(key)));
+        const result = await engine.createTask(safeBody);
         if (result && result.mode === 'project') {
           return this.send(res, 201, { ok: true, project: result, mode: 'project' });
         }
@@ -340,7 +345,12 @@ class AgentOfficeServer {
     if (p === '/api/project' && method === 'POST') {
       const body = await this.readBody(req);
       try {
-        const project = await engine.createTask({ ...body, mode: 'project' });
+        const protectedFields = ['projectId', 'specVersion', 'requirementIds', 'planTaskId', 'teamPartId', 'teamOwnerId', '_bypassProjectIntake', '_planTaskId'];
+        const bypassField = protectedFields.find((field) => Object.prototype.hasOwnProperty.call(body || {}, field));
+        if (bypassField) return this.send(res, 400, { ok: false, error: `Field internal ${bypassField} tidak diizinkan pada endpoint pembuatan proyek publik.` });
+        const allowed = ['title', 'description', 'prompt', 'department', 'priority'];
+        const safeBody = Object.fromEntries(Object.entries(body || {}).filter(([key]) => allowed.includes(key)));
+        const project = await engine.createTask({ ...safeBody, mode: 'project' });
         return this.send(res, 201, { ok: true, project });
       } catch (err) {
         return this.send(res, 400, { ok: false, error: err.message });
@@ -353,7 +363,7 @@ class AgentOfficeServer {
         const project = await engine.confirmProject(m[1], body || {});
         return this.send(res, 200, { ok: true, project });
       } catch (err) {
-        return this.send(res, 400, { ok: false, error: err.message });
+        return this.send(res, err.statusCode === 409 ? 409 : 400, { ok: false, error: err.message });
       }
     }
 

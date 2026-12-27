@@ -173,6 +173,77 @@ async function main() {
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
+  await test('(a2) divisi invalid, tanpa QA, dependensi T99, dan self-dependency ditolak', async () => {
+    const iso = createIsolatedStore('ao-planqa-structure-');
+    try {
+      const store = iso.store;
+      const engine = makeEngine(store, async (messages) => /rencana proyek/i.test(String(messages?.[0]?.content || ''))
+        ? completePlan()
+        : JSON.stringify({ department: 'engineering' }));
+      const res = await engine.createTask({ title: 'Website profil client', description: 'buatkan website profil client untuk pengguna dengan backend sqlite penyimpan pesan kontak', mode: 'project' });
+      const project = await waitPlan(store, res.id, (item) => !!item.planQa);
+      const base = JSON.parse(completePlan());
+      const cases = [
+        ['dept invalid', (raw) => { raw.divisions[0].dept = 'unknown'; }],
+        ['without QA', (raw) => { raw.divisions = raw.divisions.filter((division) => division.dept !== 'qa'); }],
+        ['T99 dependency', (raw) => { raw.divisions[0].tasks[0].dependsOn = ['T99']; }],
+        ['self dependency', (raw) => { raw.divisions[0].tasks[0].dependsOn = ['T1']; }],
+      ];
+      for (const [label, mutate] of cases) {
+        const raw = JSON.parse(JSON.stringify(base));
+        mutate(raw);
+        const normalized = engine.normalizeProjectPlan(raw, project);
+        normalized.specVersion = project.plan.specVersion;
+        normalized.specHash = project.plan.specHash;
+        normalized.sharedSpec = engine.buildSharedSpec(project, normalized, raw);
+        const qa = engine.qaReviewPlan(project, normalized);
+        assert.equal(qa.approved, false, `${label} harus ditolak`);
+      }
+      assert.equal(store.get().tasks.length, 0, 'validasi struktur tidak membuat tugas');
+    } finally { cleanupIsolatedStore(iso.dir); }
+  });
+
+  await test('(b3) feedback ambigu mendapat 409 dan confirm bersamaan/retry idempotent', async () => {
+    const iso = createIsolatedStore('ao-planqa-confirm-race-');
+    try {
+      const store = iso.store;
+      const engine = makeEngine(store, async (messages) => /rencana proyek/i.test(String(messages?.[0]?.content || ''))
+        ? completePlan()
+        : JSON.stringify({ department: 'engineering' }));
+      const res = await engine.createTask({ title: 'Website profil client', description: 'buatkan website profil client untuk pengguna dengan backend sqlite penyimpan pesan kontak', mode: 'project' });
+      await waitPlan(store, res.id, (item) => !!item.planQa);
+      await assert.rejects(
+        () => engine.confirmProject(res.id, { confirm: true, feedback: 'ganti alur form' }),
+        (error) => error.statusCode === 409,
+      );
+      const [first, second] = await Promise.all([
+        engine.confirmProject(res.id, { confirm: true }),
+        engine.confirmProject(res.id, { confirm: true }),
+      ]);
+      assert.equal(first.confirmedSpecHash, second.confirmedSpecHash);
+      assert.equal(store.get().tasks.filter((task) => task.projectId === res.id).length, 3, 'retry/concurrent confirm tidak menggandakan tugas');
+      assert.equal(new Set(store.get().tasks.filter((task) => task.projectId === res.id).map((task) => `${task.projectId}:${task.planVersion}:${task.planTaskId}`)).size, 3, 'kunci planTask unik');
+    } finally { cleanupIsolatedStore(iso.dir); }
+  });
+
+  await test('(c2) batas maksimal 2 agen membatasi anggota proyek, bukan hanya konkurensi', async () => {
+    const iso = createIsolatedStore('ao-planqa-team-limit-');
+    try {
+      const engine = makeEngine(iso.store, async () => JSON.stringify({ department: 'engineering' }));
+      const project = { title: 'Fixture', prompt: 'Fixture', originalBrief: 'Maksimal 2 agen untuk proyek ini.' };
+      const plan = JSON.parse(completePlan());
+      plan.divisions.push(
+        { dept: 'research', goal: 'research', tasks: [{ id: 'T4', title: 'Research sources', description: 'Cari dan rangkum sumber resmi', doneCriteria: 'Sumber dan ringkasan tercatat' }] },
+        { dept: 'design', goal: 'design', tasks: [{ id: 'T5', title: 'Visual layout', description: 'Buat layout visual dan wireframe', doneCriteria: 'Wireframe selesai' }] },
+      );
+      const team = engine.buildProjectTeam(project, plan, {});
+      assert.equal(team.maxAgents, 2);
+      assert.ok(team.members.length <= 2, `anggota aktual ${team.members.length} tidak melebihi batas 2`);
+      assert.equal(team.held, true, 'bagian yang melewati batas tetap ditahan, tidak didelegasikan diam-diam');
+      assert.ok(team.ownerless.some((part) => /maksimal tim 2 agen/i.test(part.reason)));
+    } finally { cleanupIsolatedStore(iso.dir); }
+  });
+
   await test('(b) rencana yang ditolak QA tidak bisa dikonfirmasi tanpa persetujuan asumsi', async () => {
     const iso = createIsolatedStore('ao-planqa-confirm-');
     try {
@@ -271,7 +342,7 @@ async function main() {
       assert.equal(store.get().tasks.length, 0);
 
       // Revisi lewat feedback di PROYEK YANG SAMA (bukan proyek baru).
-      const afterFeedback = await engine.confirmProject(res.id, { confirm: false, feedback: 'Lengkapi tujuan, QA, kriteria selesai, dan putuskan checklist.' });
+      const afterFeedback = await engine.confirmProject(res.id, { confirm: false, feedback: 'Backend SQLite menyimpan pesan kontak dengan POST dan SELECT read-back.' });
       assert.equal(afterFeedback.id, res.id, 'proyek sama');
       assert.equal(store.get().projects.length, 1, 'tidak ada proyek duplikat');
       assert.equal(planCalls, 2, 'Nova menyusun ulang sekali');
@@ -286,7 +357,8 @@ async function main() {
       const tasks = store.get().tasks.filter((t) => t.projectId === res.id);
       assert.equal(tasks.length, 3, 'tugas divisi dibuat (2 engineering + 1 qa)');
       assert.ok(tasks.every((task) => task.specVersion === confirmed.currentSpecVersion), 'setiap task dibekali specVersion terkini');
-      assert.ok(tasks.every((task) => Array.isArray(task.requirementIds) && task.requirementIds.length), 'setiap task membawa requirement IDs');
+      assert.ok(tasks.filter((task) => task.department !== 'qa').every((task) => Array.isArray(task.requirementIds) && task.requirementIds.length), 'tugas produksi membawa requirementIds');
+      assert.ok(tasks.filter((task) => task.department === 'qa').every((task) => task.requirementIds.length === 0 && task.verificationIds.length > 0), 'QA read-only memakai verificationIds, bukan requirementIds produksi');
       assert.equal(store.get().projects.length, 1, 'tetap satu proyek');
       for (const t of tasks) {
         assert.match(String(t.description || ''), /Checklist disetujui/, 'deskripsi memuat checklist disetujui');

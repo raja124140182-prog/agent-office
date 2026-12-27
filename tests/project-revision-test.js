@@ -76,12 +76,12 @@ function planRevisi() {
     })),
     divisions: [
       { dept: 'engineering', goal: 'Backend + frontend Kana Cafe sesuai revisi', tasks: [
-        { id: 'T1', title: 'Backend SQLite menu/pesanan/pembayaran + idempotency key', description: 'Node.js + SQLite, POST menu/pesanan/pembayaran, idempotency key anti pembayaran berlipat.', dependsOn: [], doneCriteria: 'POST 200/201 + body respons + SELECT read-back; 10x key sama tidak berlipat (SELECT COUNT).' },
+        { id: 'T1', title: 'Backend SQLite menu/pesanan/pembayaran + idempotency key', description: 'Web Kana Cafe backend SQLite dan form kontak. Node.js + SQLite, POST menu/pesanan/pembayaran, idempotency key anti pembayaran berlipat.', dependsOn: [], doneCriteria: 'POST 200/201 + body respons + SELECT read-back; 10x key sama tidak berlipat (SELECT COUNT).' },
         { id: 'T2', title: 'Admin login + kelola menu/pesanan', description: 'Login admin pemilik, CRUD menu/harga, verifikasi terima/tolak pembayaran. Website untuk dijual.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti POST/GET admin + tampil di web.' },
-        { id: 'T3', title: 'Halaman pembeli responsif + barcode statis', description: 'Pembeli tambah pesanan, nomor meja/nama, riwayat, status, bukti foto, barcode statis total manual; stok habis tidak bisa dipesan; bukan QRIS dinamis dan tanpa gateway. Design clover berdaun empat garis coklat abu isi putih tulang tulisan hijau.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti render desktop & mobile.' },
+        { id: 'T3', title: 'Halaman pembeli responsif + barcode statis', description: 'Web responsif tab PC laptop Android iOS untuk dijual. Pembeli tambah pesanan, nomor meja/nama, riwayat, status, bukti foto, barcode statis total manual; stok habis tidak bisa dipesan; bukan QRIS dinamis dan tanpa gateway. Design clover berdaun empat garis coklat abu isi putih tulang tulisan hijau.', dependsOn: ['T1'], doneCriteria: 'File berubah + bukti render desktop & mobile.' },
       ] },
       { dept: 'ops', goal: 'Hosting gratis terbukti', tasks: [
-        { id: 'T4', title: 'Verifikasi hosting online gratis SQLite', description: 'Cari layanan gratis yang terbukti: sumber resmi, tanggal cek, batas free tier, fallback.', dependsOn: [], doneCriteria: 'URL sumber resmi + tanggal cek + batas free tier + fallback.' },
+        { id: 'T4', title: 'Verifikasi hosting online gratis SQLite', description: 'Cari layanan gratis yang terbukti: sumber resmi, tanggal cek, batas free tier, fallback bila belum terbukti. Tidak bayar layanan.', dependsOn: [], doneCriteria: 'URL sumber resmi + tanggal cek + batas free tier + fallback bila belum terbukti; tidak bayar layanan.' },
       ] },
       { dept: 'qa', goal: 'Verifikasi ulang bukti read-only', tasks: [
         { id: 'T5', title: 'Verifikasi bukti nyata terhadap revisi user', description: 'Periksa isi diff, output tes, POST/SELECT, bukti render luar + mobile.', dependsOn: ['T1', 'T2', 'T3', 'T4'], doneCriteria: 'Semua bukti tahap sebelumnya terverifikasi PASS.' },
