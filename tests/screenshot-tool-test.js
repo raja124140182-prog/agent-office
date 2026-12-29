@@ -158,7 +158,7 @@ async function main() {
 
       // QA read-only tidak dikenakan gerbang produksi screenshot.
       const qaTask = await engine.createTask({ title: 'Verifikasi bukti screenshot', description: 'Periksa file bukti', department: 'qa', _bypassProjectIntake: true, _skipAutoRun: true });
-      assert.equal(engine.verifyEvidence(qaTask).required, false);
+      assert.equal((await engine.verifyEvidence(qaTask)).required, false);
     } finally {
       srv.close();
       cleanupIsolatedStore(dir);

@@ -97,10 +97,10 @@ async function main() {
       const t = store.get().tasks.find((x) => x.id === task.id);
       assert.notEqual(t.status, 'done', 'placeholder-only TIDAK boleh DONE (status=' + t.status + ')');
       assert.equal(t.review.evidence.ok, false);
-      // Screenshot lokal TIDAK wajib untuk tugas visual (kebijakan render luar). Tapi bukti nyata lain tetap wajib.
-      for (const want of ['berkas penyimpanan', 'read-back', 'diff', 'placeholder']) {
-        assert.ok(t.review.evidence.missing.some((m) => m.includes(want)), `harus menolak karena ${want}: ${t.review.evidence.missing.join('; ')}`);
-      }
+      // Bukti nyata wajib: berkas/read-back dan file berubah; placeholder tidak dihitung.
+      assert.ok(t.review.evidence.missing.some((m) => /berkas penyimpanan|read-back/i.test(m)), 'harus menuntut berkas+read-back: ' + t.review.evidence.missing.join('; '));
+      assert.ok(t.review.evidence.missing.some((m) => /file|artefak/i.test(m)), 'harus menuntut file nyata: ' + t.review.evidence.missing.join('; '));
+      assert.ok(t.review.evidence.missing.some((m) => /placeholder/i.test(m)), 'placeholder harus ditolak: ' + t.review.evidence.missing.join('; '));
       assert.ok(!t.review.evidence.missing.some((m) => m.includes('screenshot_url')), 'screenshot lokal tidak boleh jadi blokir tugas visual: ' + t.review.evidence.missing.join('; '));
       assert.equal(engine.findPlaceholders(placeholderText).length >= 5, true, 'semua placeholder terdeteksi');
 
@@ -118,9 +118,50 @@ async function main() {
     } finally { cleanupIsolatedStore(dir); }
   });
 
-  await test('bukti nyata tersemat otomatis: file+diff, output tes verbatim, contacts.db+read-back, screenshot PNG', async () => {
+  await test('bukti nyata tersemat otomatis: file+diff, output tes verbatim, penyimpanan+read-back nonce, screenshot PNG', async () => {
     const { dir, store } = createIsolatedStore('ao-gate-proof-');
-    const { srv, port } = await startLocalPage(path.join(store.WORKSPACE, 'contacts.db'));
+    const dbPath = path.join(store.WORKSPACE, 'contacts.db');
+    const rows = [];
+    const srv = http.createServer((req, res) => {
+      if (req.method === 'POST' && req.url === '/api/contact') {
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', () => {
+          try {
+            const payload = JSON.parse(body || '{}');
+            const { DatabaseSync } = require('node:sqlite');
+            const db = new DatabaseSync(dbPath);
+            db.exec('CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT, message TEXT, nonce TEXT)');
+            db.prepare('INSERT INTO contacts (name, email, message, nonce) VALUES (?, ?, ?, ?)')
+              .run(String(payload.name || ''), String(payload.email || ''), String(payload.message || ''), String(payload.nonce || ''));
+            db.close();
+            rows.push(payload);
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: true, id: rows.length }));
+          } catch (err) {
+            res.writeHead(500, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ success: false, error: err.message }));
+          }
+        });
+        return;
+      }
+      if (req.url === '/api/contact') {
+        const { DatabaseSync } = require('node:sqlite');
+        let all = [];
+        try {
+          const db = new DatabaseSync(dbPath, { readOnly: true });
+          all = db.prepare('SELECT id, name, email, message, nonce FROM contacts ORDER BY id').all();
+          db.close();
+        } catch { all = rows; }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(all));
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end('<!doctype html><html><body style="margin:0;background:#224466;color:#fff"><h1>Studio Arunika</h1><p>Bukti nyata halaman lokal.</p></body></html>');
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const port = srv.address().port;
     try {
       store.update((s) => {
         s.settings.allowWrite = true;
@@ -136,13 +177,8 @@ async function main() {
       assert.equal(written.ok, true);
       assert.match(written.file.diff, /baru|add|\+/i, 'write_file mengembalikan ringkasan diff nyata');
 
-      // contacts.db SQLite nyata + satu pesan tes yang dibaca kembali dengan SELECT.
-      const dbSetupCmd = 'sqlite3 contacts.db "CREATE TABLE IF NOT EXISTS contacts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, timestamp DATETIME DEFAULT CURRENT_TIMESTAMP);"';
-      const dbSetup = await tools.execute('run_command', { command: dbSetupCmd }, { agentId: 'kai' });
-      assert.equal(dbSetup.ok, true, dbSetup.output);
-
-      // POST nyata ke endpoint (bukti tahap backend: status + body).
-      const postCmd = `curl -s -X POST http://127.0.0.1:${port}/api/contact -H "Content-Type: application/json" -d "{\\"name\\":\\"tes-qa\\",\\"email\\":\\"bukti@lokal.id\\",\\"message\\":\\"Halo Studio Arunika\\"}" -w "\\nHTTP %{http_code}"`;
+      const url = `http://127.0.0.1:${port}/api/contact`;
+      const postCmd = `curl -s -X POST ${url} -H "Content-Type: application/json" -d "{\\"name\\":\\"tes-qa\\",\\"email\\":\\"bukti@lokal.id\\",\\"message\\":\\"Halo Studio Arunika\\"}" -w "\\nHTTP %{http_code}"`;
       const posted = await tools.execute('run_command', { command: postCmd }, { agentId: 'kai' });
       assert.equal(posted.ok, true, posted.output);
       assert.match(posted.output, /"success":true/);
@@ -153,14 +189,9 @@ async function main() {
       }, { agentId: 'kai' });
       assert.equal(shot.ok, true, shot.output);
 
-      const readbackCmd = 'sqlite3 contacts.db "SELECT id, name, email, message FROM contacts ORDER BY id DESC LIMIT 1;"';
-      const readback = await tools.execute('run_command', { command: readbackCmd }, { agentId: 'kai' });
-      assert.equal(readback.ok, true);
-      assert.match(readback.output, /Halo Studio Arunika/);
-
       const task = await engine.createTask({
-        title: 'Buktikan backend contacts.db + screenshot',
-        description: 'Jalankan backend SQLite contacts.db, kirim pesan tes, dan screenshot halaman.',
+        title: 'Buktikan backend penyimpanan kontak + screenshot',
+        description: `Buat backend yang menerima POST ${url} dan menyimpan ke database contacts.db (SQLite); baca kembali lewat GET ${url}.\nKriteria selesai: POST ${url} menjawab 200 dan read-back menunjukkan baris baru`,
         department: 'engineering',
         _bypassProjectIntake: true,
         _skipAutoRun: true,
@@ -168,37 +199,40 @@ async function main() {
       store.update((s) => {
         const t = s.tasks.find((x) => x.id === task.id);
         t.startedAt = Date.now() - 2000;
+        t.runGeneration = 1;
+        t.runId = 'run-gate-proof';
+      });
+      const saved = store.get().tasks.find((x) => x.id === task.id);
+      const nonce = engine.evidenceNonceFor(saved);
+      store.update((s) => {
+        const t = s.tasks.find((x) => x.id === task.id);
+        t.evidenceNonce = nonce;
         t.steps = [
           { at: Date.now(), tool: 'write_file', args: { path: 'server.js' }, ok: true, output: written.output, file: written.file },
-          { at: Date.now(), tool: 'run_command', args: { command: dbSetupCmd }, ok: true, output: dbSetup.output },
           { at: Date.now(), tool: 'run_command', args: { command: postCmd }, ok: true, output: posted.output },
           { at: Date.now(), tool: 'screenshot_url', args: { url: `http://127.0.0.1:${port}/`, path: 'screenshots/bukti.png' }, ok: true, output: shot.output, screenshot: shot.screenshot },
-          { at: Date.now(), tool: 'run_command', args: { command: readbackCmd }, ok: true, output: readback.output },
         ];
         t.result = 'Pekerjaan selesai lewat tool Engineering.';
       });
 
-      const ev = engine.attachEvidence(task.id);
+      const ev = await engine.attachEvidence(task.id);
       const t = store.get().tasks.find((x) => x.id === task.id);
       assert.match(t.result, /\[BUKTI NYATA — OTOMATIS\]/);
       assert.match(t.result, /server\.js \| \d+ byte \| baru:/);
-      assert.match(t.result, /\$ sqlite3 contacts\.db/);
-      assert.match(t.result, /Halo Studio Arunika/);
-      assert.match(t.result, /contacts\.db \| \d+ byte \| header SQLite=YA/);
+      assert.match(t.result, /Berkas data: contacts\.db \| \d+ byte \| format=sqlite/);
       assert.match(t.result, /Isi read-back data dari penyimpanan/);
-      assert.match(t.result, /Bukti pemanggilan layanan \(status \+ body respons\)/);
+      assert.match(t.result, /backend_api: verified/);
       assert.match(t.result, /!\[Bukti screenshot\]\(screenshots\/bukti\.png\)/, 'PNG tersemat agar bisa dibuka di UI');
       assert.equal(ev.screenshots.length, 1);
       assert.equal(ev.db.sqlite, true);
-      assert.match(ev.db.readback, /Halo Studio Arunika/);
-      assert.equal(ev.db.readbackMatchesPost, true, 'read-back harus cocok dengan data POST');
+      assert.equal(ev.db.readbackMatchesPost, true, 'read-back harus memuat penanda run');
       assert.equal(ev.postProofs.length, 1, 'bukti POST terdeteksi');
       assert.equal(ev.postProofs[0].status, '200');
       assert.equal(ev.postProofs[0].bodyOk, true);
+      assert.equal(rows.some((r) => r.nonce === nonce), true, 'server menyimpan penanda run ini');
 
-      const check = engine.verifyEvidence(t);
+      const check = await engine.verifyEvidence(t);
       assert.equal(check.ok, true, 'bukti wajib lengkap: ' + check.missing.join('; '));
-      assert.equal(check.stage, 'backend', 'tugas ini tahap backend');
       await engine.reviewTask(task.id, 'kai', t.result);
       const done = store.get().tasks.find((x) => x.id === task.id);
       assert.equal(done.status, 'done', 'dengan bukti lengkap boleh DONE: ' + done.review.note);
@@ -352,9 +386,9 @@ async function main() {
         t.result = 'Logo dibuat.';
       });
 
-      engine.attachEvidence(task.id);
+      await engine.attachEvidence(task.id);
       const t = store.get().tasks.find((x) => x.id === task.id);
-      const ev = engine.verifyEvidence(t);
+      const ev = await engine.verifyEvidence(t);
       assert.equal(ev.ok, true, 'bukti visual tanpa screenshot lokal harus lolos: ' + ev.missing.join('; '));
       assert.equal(ev.externalRenderPending, true, 'harus menunggu bukti render luar');
       assert.equal(ev.missing.some((m) => m.includes('screenshot')), false);
@@ -383,6 +417,65 @@ async function main() {
       assert.equal(badAfter.review.evidence.ok, false);
       assert.ok(badAfter.review.evidence.missing.some((m) => m.includes('file')), 'harus menolak karena file hilang: ' + badAfter.review.evidence.missing.join('; '));
       engine.clearWorkspaceSnapshot('task-visual-proof');
+    } finally { cleanupIsolatedStore(dir); }
+  });
+
+  await test('bukti terikat: artefak berubah/hilang membatalkan bukti (hash tidak cocok → verifikasi ulang)', async () => {
+    const { dir, store, workspace } = createIsolatedStore('ao-gate-bind-artifact-');
+    try {
+      store.update((s) => { s.settings.allowWrite = true; s.settings.allowShell = true; });
+      const tools = new Toolbox(store);
+      const engine = new AgentEngine({ store, llm: mockLlm(store, async () => JSON.stringify({ approved: true, note: 'ok' })), tools });
+      const task = await engine.createTask({
+        title: 'Tulis berkas hasil', description: 'Tulis hasil.md.\nKriteria selesai: hasil.md berisi isi nyata',
+        department: 'engineering', _bypassProjectIntake: true, _skipAutoRun: true,
+      });
+      store.update((s) => { const t = s.tasks.find((x) => x.id === task.id); t.startedAt = Date.now() - 1000; t.runGeneration = 1; t.runId = 'run-1'; });
+      const saved = store.get().tasks.find((x) => x.id === task.id);
+      saved.evidenceNonce = engine.evidenceNonceFor(saved);
+      const w = await tools.execute('write_file', { path: 'hasil.md', content: '# Hasil\n\nIsi nyata run ini.\n' }, { agentId: 'kai' });
+      store.update((s) => {
+        const t = s.tasks.find((x) => x.id === task.id);
+        t.steps = [{ at: Date.now(), tool: 'write_file', args: { path: 'hasil.md' }, ok: true, output: w.output, file: w.file }];
+        t.result = 'hasil.md ditulis.';
+      });
+      const ev = await engine.verifyEvidence(store.get().tasks.find((x) => x.id === task.id));
+      assert.equal(ev.ok, true, ev.missing.join('; '));
+      assert.equal(ev.binding.artifacts.length >= 1, true, 'hash artefak tercatat');
+      let t = store.get().tasks.find((x) => x.id === task.id);
+      assert.equal(engine.evidenceStillValid(t, ev).valid, true);
+
+      fs.writeFileSync(path.join(workspace, 'hasil.md'), '# Hasil diubah setelah bukti dicatat\n');
+      assert.equal(engine.evidenceStillValid(t, ev).valid, false, 'hash berubah membatalkan bukti');
+      assert.match(engine.evidenceStillValid(t, ev).reason, /artefak berubah/i);
+
+      fs.rmSync(path.join(workspace, 'hasil.md'));
+      assert.match(engine.evidenceStillValid(t, ev).reason, /artefak hilang/i);
+    } finally { cleanupIsolatedStore(dir); }
+  });
+
+  await test('bukti terikat: bukti dari run/generasi/spec lain ditolak → wajib verifikasi ulang', async () => {
+    const { dir, store } = createIsolatedStore('ao-gate-bind-run-');
+    try {
+      const engine = new AgentEngine({ store, llm: mockLlm(store, async () => '{}'), tools: new Toolbox(store) });
+      const task = await engine.createTask({
+        title: 'Catat hasil', description: 'Tulis hasil.txt.\nKriteria selesai: hasil.txt ada',
+        department: 'engineering', _bypassProjectIntake: true, _skipAutoRun: true,
+      });
+      store.update((s) => {
+        const t = s.tasks.find((x) => x.id === task.id);
+        t.startedAt = Date.now() - 1000; t.runGeneration = 1; t.runId = 'run-A'; t.confirmedSpecHash = 'spec-A'; t.specVersion = 1;
+      });
+      const t0 = store.get().tasks.find((x) => x.id === task.id);
+      const evidence = {
+        ok: true, required: true,
+        binding: { taskId: t0.id, projectId: null, specVersion: 1, specHash: 'spec-A', runId: 'run-A', runGeneration: 1, agentId: t0.assignedTo, artifacts: [] },
+      };
+      assert.equal(engine.evidenceStillValid(t0, evidence).valid, true);
+      assert.match(engine.evidenceStillValid(t0, { ...evidence, binding: { ...evidence.binding, runId: 'run-LAMA' } }).reason, /run lain/i);
+      assert.match(engine.evidenceStillValid(t0, { ...evidence, binding: { ...evidence.binding, runGeneration: 0 } }).reason, /generasi run lain/i);
+      assert.match(engine.evidenceStillValid(t0, { ...evidence, binding: { ...evidence.binding, specHash: 'spec-LAMA' } }).reason, /spec berubah|requirement/i);
+      assert.match(engine.evidenceStillValid(t0, { ...evidence, binding: { ...evidence.binding, taskId: 'task-lain' } }).reason, /tugas lain/i);
     } finally { cleanupIsolatedStore(dir); }
   });
 

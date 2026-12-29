@@ -96,7 +96,7 @@ async function main() {
         t.steps = [{ at: Date.now(), tool: 'write_file', args: { path: 'index.html' }, ok: true, output: written.output, file: written.file }];
         t.result = 'Frontend selesai dibuat.';
       });
-      engine.attachEvidence(task.id);
+      await engine.attachEvidence(task.id);
 
       await engine.reviewTask(task.id, ownerBefore, store.get().tasks.find((x) => x.id === task.id).result);
       let t = store.get().tasks.find((x) => x.id === task.id);
@@ -188,7 +188,7 @@ async function main() {
         t.steps = [{ at: Date.now(), tool: 'write_file', args: { path: 'index.html' }, ok: true, output: w1.output, file: w1.file }];
         t.result = 'Frontend versi 1.';
       });
-      engine.attachEvidence(task.id);
+      await engine.attachEvidence(task.id);
       await engine.reviewTask(task.id, owner, store.get().tasks.find((x) => x.id === task.id).result);
       let t = store.get().tasks.find((x) => x.id === task.id);
       assert.equal(t.status, 'queued', 'tolak #1 -> queued');
@@ -205,7 +205,7 @@ async function main() {
         x.steps = [...(x.steps || []), { at: Date.now(), tool: 'write_file', args: { path: 'index.html' }, ok: true, output: w2.output, file: w2.file }];
         x.result = 'Frontend versi 2.';
       });
-      engine.attachEvidence(task.id);
+      await engine.attachEvidence(task.id);
       await engine.reviewTask(task.id, owner, store.get().tasks.find((x) => x.id === task.id).result);
       t = store.get().tasks.find((x) => x.id === task.id);
       assert.equal(t.status, 'queued', 'tolak #2 -> masih queued (revisi berulang, bukan STUCK), aktual=' + t.status);
@@ -228,7 +228,7 @@ async function main() {
         x.steps = [...(x.steps || []), { at: Date.now(), tool: 'write_file', args: { path: 'index.html' }, ok: true, output: w3.output, file: w3.file }];
         x.result = 'Frontend versi 3: form terhubung fetch POST.';
       });
-      engine.attachEvidence(task.id);
+      await engine.attachEvidence(task.id);
       await engine.reviewTask(task.id, owner, store.get().tasks.find((x) => x.id === task.id).result);
       t = store.get().tasks.find((x) => x.id === task.id);
       assert.equal(t.status, 'done', 'setelah revisi lengkap harus DONE: ' + (t.review?.note || ''));
