@@ -42,6 +42,7 @@ const tests = [
   { name: 'project-spec', cmd: process.execPath, args: ['tests/project-spec-test.js'] },
   { name: 'project-architecture', cmd: process.execPath, args: ['tests/project-architecture-test.js'] },
   { name: 'plan-rules', cmd: process.execPath, args: ['tests/plan-rules-test.js'] },
+  { name: 'coverage-negation', cmd: process.execPath, args: ['tests/coverage-negation-test.js'] },
   { name: 'cost-policy', cmd: process.execPath, args: ['tests/cost-policy-test.js'] },
   { name: 'agent-skills', cmd: process.execPath, args: ['tests/agent-skills-test.js'] },
   { name: 'state-resilience', cmd: process.execPath, args: ['tests/state-resilience-test.js'] },
