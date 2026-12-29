@@ -102,7 +102,7 @@ async function main() {
         ];
         t.result = 'Struktur siap.';
       });
-      engine.attachEvidence(task.id);
+      await engine.attachEvidence(task.id);
       await engine.reviewTask(task.id, task.assignedTo, store.get().tasks.find((x) => x.id === task.id).result);
       let t = store.get().tasks.find((x) => x.id === task.id);
       assert.equal(t.status, 'done', 'tugas harus DONE: ' + (t.review?.note || ''));
@@ -147,7 +147,7 @@ async function main() {
         ];
         t.result = 'Struktur siap.';
       });
-      engine.attachEvidence(task.id);
+      await engine.attachEvidence(task.id);
       await engine.reviewTask(task.id, task.assignedTo, store.get().tasks.find((x) => x.id === task.id).result);
       const t = store.get().tasks.find((x) => x.id === task.id);
       assert.equal(t.status, 'done', 'tugas DONE');
