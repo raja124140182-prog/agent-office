@@ -51,8 +51,15 @@ async function testQARejectThenRevise() {
       if (/REFLEKSI SINGKAT/.test(sys)) return JSON.stringify({ pelajaran: [] });
       return JSON.stringify({ final: qaCalls === 0 ? 'Jawaban awal' : 'Jawaban revisi lengkap' });
     };
-    const { engine } = makeEngine(store, llm);
-    const task = await engine.createTask({ title: 'Tugas QA', description: 'jawab dengan lengkap', department: 'engineering', _bypassProjectIntake: true, _skipAutoRun: true });
+    const { engine, tools } = makeEngine(store, llm);
+    store.update((s) => { s.settings.allowWrite = true; });
+    const task = await engine.createTask({ title: 'Tugas QA', description: 'Tulis jawaban lengkap ke jawaban.md.\nKriteria selesai: jawaban.md berisi jawaban lengkap', department: 'engineering', _bypassProjectIntake: true, _skipAutoRun: true });
+    const w = await tools.execute('write_file', { path: 'jawaban.md', content: '# Jawaban lengkap\nLangkah pertama dicatat, kemudian diperiksa ulang sebelum diserahkan.\n' }, { agentId: task.assignedTo });
+    assert(w.ok, w.output);
+    store.update((s) => {
+      const t = s.tasks.find((x) => x.id === task.id);
+      t.steps = [{ at: Date.now(), tool: 'write_file', args: { path: 'jawaban.md' }, ok: true, output: w.output, file: w.file }];
+    });
 
     await engine.processTask(task.id);
     let t = store.get().tasks.find((x) => x.id === task.id);
@@ -85,9 +92,10 @@ async function testQaOfflineRecorded() {
     const task = await engine.createTask({ title: 'Tugas QA offline', description: 'uji QA offline', department: 'engineering', _bypassProjectIntake: true, _skipAutoRun: true });
     await engine.processTask(task.id);
     const t = store.get().tasks.find((x) => x.id === task.id);
-    assert(t.status === 'done', 'QA offline tetap menyelesaikan task (dengan catatan), aktual=' + t.status);
+    assert(t.status === 'waiting_review', 'QA offline tidak boleh DONE, aktual=' + t.status);
     assert(t.qaOffline === true, 'flag qaOffline harus true');
     assert(t.review && t.review.qaOffline === true, 'review mencatat qaOffline');
+    assert(t.review && t.review.approved === false, 'QA offline tidak approved');
     assert(/QA OFFLINE/i.test(String(t.review.note || '')), 'catatan QA offline jelas: ' + t.review.note);
   } finally { cleanupIsolatedStore(dir); }
 }
@@ -218,10 +226,22 @@ async function testSummaryNotDouble() {
     mapFixtureCoverage(engine, store, res.id);
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const t = store.get().tasks.find((x) => x.title === 'Task A');
+    const reportBody = [
+      '# Laporan Ringkasan Ganda',
+      '',
+      'Pekerjaan dibagi menjadi tahap penulisan dan tahap verifikasi.',
+      'Setiap tahap mencatat berkas nyata serta pemeriksaan hasil sebelum ditutup.',
+      'Ringkasan akhir hanya diterbitkan sekali agar tidak terjadi duplikasi laporan.',
+    ].join('\n');
+    fs.writeFileSync(require('node:path').join(store.WORKSPACE, 'laporan.md'), reportBody);
     store.update((s) => {
       const tt = s.tasks.find((x) => x.id === t.id);
-      tt.status = 'done'; tt.result = 'ok'; tt.completedAt = Date.now();
+      tt.status = 'done'; tt.result = 'laporan.md selesai'; tt.completedAt = Date.now();
+      tt.steps = [{ at: Date.now(), tool: 'write_file', args: { path: 'laporan.md' }, ok: true, output: 'laporan.md ditulis', file: { path: 'laporan.md', bytes: Buffer.byteLength(reportBody) } }];
+      const qaT = (s.tasks || []).find((x) => x.projectId === res.id && x.department === 'qa');
+      if (qaT) { qaT.status = 'done'; qaT.completedAt = Date.now(); qaT.review = { approved: true, qaEvidence: { status: 'verified' } }; }
     });
+    await engine.reviewTask(t.id, t.assignedTo, 'laporan.md selesai');
 
     // Panggil bersamaan -> penjaga harus mencegah ringkasan ganda
     await Promise.all([
@@ -288,10 +308,10 @@ async function testHeadReviewOfDelegatedSubtask() {
           questions: [], assumptions: [], risks: [], order: [], askConfirmation: true, agreement: 'ok',
           divisions: [
             { dept: 'engineering', goal: 'Bangun modul', tasks: [
-              { id: 'T1', title: 'Task Utama', description: 'Bangun modul utama dan siapkan pemeriksaan detail untuk didelegasikan.', dependsOn: [], doneCriteria: 'ok' },
+              { id: 'T1', title: 'Task Utama', description: 'Bangun modul utama dan siapkan pemeriksaan detail untuk didelegasikan.', dependsOn: [], doneCriteria: 'modul-utama.md berisi catatan modul utama' },
             ] },
             { dept: 'qa', goal: 'Verifikasi', tasks: [
-              { id: 'T2', title: 'Verifikasi modul', description: 'Periksa bukti modul utama dan Detail pemeriksaan.', dependsOn: ['T1'], doneCriteria: 'ok' },
+              { id: 'T2', title: 'Verifikasi modul', description: 'Periksa bukti modul utama dan Detail pemeriksaan.', dependsOn: ['T1'], doneCriteria: 'bukti modul utama dan detail pemeriksaan terverifikasi' },
             ] },
           ],
         });
@@ -301,17 +321,25 @@ async function testHeadReviewOfDelegatedSubtask() {
       const user = String(messages?.[messages.length - 1]?.content || '');
       if (/HASIL TOOL delegate/.test(user)) return JSON.stringify({ final: 'Delegasi selesai.' });
       if (/TUGAS:\nJudul: Task Utama/.test(user)) {
-        return JSON.stringify({ tool: 'delegate', args: { title: 'Subtask Anggota', description: 'cek detail', department: 'engineering' } });
+        return JSON.stringify({ tool: 'delegate', args: { title: 'Subtask Anggota', description: 'Tulis detail pemeriksaan ke detail-pemeriksaan.md.\nKriteria selesai: detail-pemeriksaan.md berisi hasil pemeriksaan', department: 'engineering' } });
       }
       return JSON.stringify({ final: 'Selesai.' });
     };
-    const { engine } = makeEngine(store, llm);
+    const { engine, tools } = makeEngine(store, llm);
+    store.update((s) => { s.settings.allowWrite = true; });
     const res = await engine.createTask({ title: 'Bangun modul utama lalu delegasi pemeriksaan detail', description: 'Bangun modul utama dan delegasikan pemeriksaan detail.', mode: 'project' });
     mapFixtureCoverage(engine, store, res.id);
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
 
     const main = store.get().tasks.find((x) => x.title === 'Task Utama');
     assert(main, 'task utama dibuat');
+    const mainBody = '# Modul Utama\nModul utama dicatat beserta rencana pemeriksaan detail.\n';
+    const wMain = await tools.execute('write_file', { path: 'modul-utama.md', content: mainBody }, { agentId: main.assignedTo });
+    assert(wMain.ok, wMain.output);
+    store.update((s) => {
+      const t = s.tasks.find((x) => x.id === main.id);
+      t.steps = [{ at: Date.now(), tool: 'write_file', args: { path: 'modul-utama.md' }, ok: true, output: wMain.output, file: wMain.file }];
+    });
     await engine.processTask(main.id);
 
     const st = store.get();
@@ -326,6 +354,13 @@ async function testHeadReviewOfDelegatedSubtask() {
     assert(!sub.review, 'sub-tugas belum direview');
 
     // Jalankan sub-tugas -> QA + head review harus terpanggil
+    const subBody = '# Detail Pemeriksaan\nHasil pemeriksaan detail modul utama dicatat di sini.\n';
+    const wSub = await tools.execute('write_file', { path: 'detail-pemeriksaan.md', content: subBody }, { agentId: sub.assignedTo });
+    assert(wSub.ok, wSub.output);
+    store.update((s) => {
+      const t = s.tasks.find((x) => x.id === sub.id);
+      t.steps = [{ at: Date.now(), tool: 'write_file', args: { path: 'detail-pemeriksaan.md' }, ok: true, output: wSub.output, file: wSub.file }];
+    });
     await engine.processTask(sub.id);
     const subAfter = store.get().tasks.find((x) => x.id === sub.id);
     assert(subAfter.status === 'done', 'sub-tugas selesai setelah QA+head review, aktual=' + subAfter.status);

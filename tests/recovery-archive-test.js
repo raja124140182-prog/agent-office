@@ -85,10 +85,27 @@ async function testTruncatedResponseContinuedAndMerged() {
     const { engine } = makeEngine(store, llm);
     const task = await engine.createTask({
       title: 'Dokumen spesifikasi fitur',
-      description: 'Tulis dokumen spesifikasi lengkap',
+      description: 'Tulis dokumen spesifikasi lengkap ke spesifikasi.md.\nKriteria selesai: spesifikasi.md berisi spesifikasi fitur lengkap',
       department: 'engineering',
       _bypassProjectIntake: true,
       _skipAutoRun: true,
+    });
+    // Gerbang Tahap 4: dokumen nyata di workspace sebagai bukti tugas produksi.
+    const specBody = [
+      '# Spesifikasi Fitur',
+      '',
+      'Bagian pertama dokumen spesifikasi dan lanjutan penutup yang lengkap dan tuntas.',
+      'Rincian fitur, kriteria penerimaan, serta langkah verifikasi dicatat di sini.',
+      'Setiap fitur utama memiliki tujuan pengguna, alur interaksi, dan batasan yang jelas.',
+      'Kriteria penerimaan memuat hasil yang dapat diperiksa secara nyata sebelum tugas ditutup.',
+      'Verifikasi dilakukan dengan membaca berkas hasil dan mencocokkannya dengan rencana yang disetujui.',
+      'Perubahan selanjutnya wajib dicatat kembali agar Bukti tetap terikat pada versi spesifikasi aktif.',
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(store.WORKSPACE, 'spesifikasi.md'), specBody);
+    store.update((s) => {
+      const t = s.tasks.find((x) => x.id === task.id);
+      t.steps = [{ at: Date.now(), tool: 'write_file', args: { path: 'spesifikasi.md' }, ok: true, output: 'spesifikasi.md ditulis', file: { path: 'spesifikasi.md', bytes: Buffer.byteLength(specBody) } }];
     });
 
     await engine.processTask(task.id);
@@ -192,20 +209,22 @@ async function testTerminalProjectClosesWithFailureSummary() {
     engine.tick();
     const closed = await waitFor(() => {
       const p = store.get().projects.find((x) => x.id === res.id);
-      return p && p.status === 'done';
+      return p && p.status === 'blocked';
     }, 4000);
-    assert.ok(closed, 'proyek harus menutup status done (tidak tertinggal executing)');
+    assert.ok(closed, 'proyek harus menutup status blocked (tidak tertinggal executing, tidak DONE palsu)');
 
     const p = store.get().projects.find((x) => x.id === res.id);
-    assert.equal(p.status, 'done', 'status proyek done');
-    assert.equal(p.outcome, 'partial_failed', 'outcome menandai ada kegagalan');
+    assert.equal(p.status, 'blocked', 'status proyek blocked karena tugas produksi gagal');
+    assert.equal(p.outcome, 'incomplete', 'outcome menandai proyek belum selesai');
+    assert.ok(/Dokumen Desain|Implementasi/.test(String(p.completionBlocker || '')), 'blocker gerbang DONE tercatat');
+    assert.ok(/GERBANG DONE BELUM LOLOS/.test(String(p.report || '')), 'laporan menyebut gerbang DONE belum lolos');
     assert.ok(p.finishedAt, 'finishedAt terisi');
     assert.ok(/GAGAL\/ESKALASI/i.test(String(p.report || '')), 'ringkasan menyebut tugas gagal/eskalasi');
     assert.ok(/Dokumen Desain/.test(String(p.report || '')), 'ringkasan menyebut nama tugas gagal');
     assert.ok(/Implementasi/.test(String(p.report || '')), 'ringkasan menyebut tugas dependen yang gagal');
     assert.ok(/Revisi QA habis|tidak lengkap/i.test(String(p.report || '')), 'ringkasan menyebut penyebab kegagalan');
     assert.ok(Array.isArray(p.failedTaskIds) && p.failedTaskIds.length >= 1, 'failedTaskIds tercatat');
-    assert.ok(/BELUM SEPENUHNYA SELESAI/i.test(String(p.report || '')), 'status akhir jujur: belum sepenuhnya selesai');
+    assert.ok(/BELUM SELESAI/i.test(String(p.report || '')), 'status akhir jujur: belum selesai');
   } finally { cleanupIsolatedStore(dir); }
 }
 
@@ -415,10 +434,17 @@ async function testFullPlanAndReportReadable() {
     mapFixtureCoverage(engine, store, res.id);
     await engine.confirmProject(res.id, { confirm: true, acceptAssumptions: true });
     const task = store.get().tasks.find((t) => t.title === 'Implementasi inti');
+    const implBody = '# Implementasi Inti\nSemua fitur jalan sesuai rencana panjang yang disetujui.\n';
+    fs.writeFileSync(path.join(store.WORKSPACE, 'implementasi-inti.md'), implBody);
     store.update((s) => {
       const t = s.tasks.find((x) => x.id === task.id);
-      t.status = 'done'; t.result = 'ok'; t.completedAt = Date.now();
+      t.status = 'done'; t.result = 'implementasi-inti.md selesai'; t.completedAt = Date.now();
+      t.steps = [{ at: Date.now(), tool: 'write_file', args: { path: 'implementasi-inti.md' }, ok: true, output: 'implementasi-inti.md ditulis', file: { path: 'implementasi-inti.md', bytes: Buffer.byteLength(implBody) } }];
+      const qaT = (s.tasks || []).find((x) => x.projectId === res.id && x.department === 'qa');
+      if (qaT) { qaT.status = 'done'; qaT.completedAt = Date.now(); qaT.review = { approved: true, qaEvidence: { status: 'verified' } }; }
     });
+    await engine.reviewTask(task.id, task.assignedTo, 'implementasi-inti.md selesai');
+    assert.equal(store.get().tasks.find((x) => x.id === task.id).status, 'done', 'tugas produksi DONE dengan bukti nyata');
     await engine.summarizeProject(res.id);
     const p2 = store.get().projects.find((x) => x.id === res.id);
     assert.equal(p2.status, 'done', 'proyek selesai');

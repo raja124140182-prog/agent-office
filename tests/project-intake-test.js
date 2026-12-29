@@ -249,7 +249,7 @@ async function main() {
           questions: [], assumptions: [],
           divisions: [
             { dept: 'engineering', goal: 'Kerja', tasks: [
-              { id: 'T1', title: 'Task Utama', description: 'Bangun modul utama dan siapkan pemeriksaan detail untuk didelegasikan.', dependsOn: [], doneCriteria: 'ok' },
+              { id: 'T1', title: 'Task Utama', description: 'Bangun modul utama dan siapkan pemeriksaan detail untuk didelegasikan.', dependsOn: [], doneCriteria: 'modul utama tercatat di modul-utama.md' },
             ] },
             { dept: 'qa', goal: 'Verifikasi', tasks: [
               { id: 'T2', title: 'Verifikasi modul utama', description: 'Periksa hasil modul utama dan bukti pemeriksaan detail.', dependsOn: ['T1'], doneCriteria: 'ok' },
@@ -278,6 +278,7 @@ async function main() {
       return JSON.stringify({ final: 'ok' });
     };
     const tools = new Toolbox(store);
+    store.update((s) => { s.settings.allowWrite = true; });
     // prevent real tool side effects; delegate is handled by engine special-case
     const engine = new AgentEngine({ store, llm, tools });
 
@@ -287,6 +288,13 @@ async function main() {
     const main = store.get().tasks.find((t)=>t.title==='Task Utama');
     assert.ok(main);
 
+    // Bukti nyata untuk gerbang Tahap 4 (file di workspace + langkah tool).
+    const w = await tools.execute('write_file', { path: 'modul-utama.md', content: '# Modul Utama\nModul utama dan rencana pemeriksaan detail sudah dicatat.\n' }, { agentId: main.assignedTo });
+    assert.equal(w.ok, true, w.output);
+    store.update((s) => {
+      const t = s.tasks.find((x) => x.id === main.id);
+      t.steps = [{ at: Date.now(), tool: 'write_file', args: { path: 'modul-utama.md' }, ok: true, output: w.output, file: w.file }];
+    });
     await engine.processTask(main.id);
 
     const st = store.get();
@@ -302,8 +310,12 @@ async function main() {
     const projAfter = st.projects.find((p)=>p.id===res.id);
     assert.notEqual(projAfter.status, 'done');
 
-    // complete subtask then finalize
-    store.update((s)=>{ const t=s.tasks.find((x)=>x.id===subs[0].id); t.status='done'; t.result='subtask ok'; t.completedAt=Date.now(); });
+    // complete subtask + QA verifikasi bukti, lalu finalize
+    store.update((s)=>{
+      const t=s.tasks.find((x)=>x.id===subs[0].id); t.status='done'; t.result='subtask ok'; t.completedAt=Date.now();
+      const qaT=(s.tasks||[]).find((x)=>x.projectId===res.id && x.department==='qa');
+      if (qaT) { qaT.status='done'; qaT.completedAt=Date.now(); qaT.review={ approved: true, qaEvidence: { status: 'verified' } }; }
+    });
     engine.processTask = async () => {};
     engine.refreshBlockedTasks();
     await engine.summarizeProject(res.id);
