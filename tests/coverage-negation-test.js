@@ -74,6 +74,41 @@ test('(p2) sesi token + validasi server + larangan insert sebagai bukti sesi ter
   ]);
   assert.equal(pakaiLampiran.polarityConflict, true, 'memakai X sebagai bukti Y → konflik');
   assert.equal(pakaiLampiran.covered, false);
+
+  // Bentuk 1 (relasi ditolak) tetap menolak X, bukan Y.
+  const relasiDitolak = coverOf('lampiran bukan bukti persetujuan', [
+    { title: 'Pemeriksaan', description: 'Persetujuan lewat pemeriksaan; lampiran tidak dipakai.' },
+  ]);
+  assert.equal(relasiDitolak.polarityConflict, false, `konflik palsu relasi ditolak: ${relasiDitolak.polarityConflicts}`);
+  assert.equal(relasiDitolak.covered, true, 'X bukan bukti Y → X ditolak, Y tetap netral');
+
+  // Bentuk 2 ("X bukan <frasa benda>" tanpa kata relasi): Y yang dilarang,
+  // X tetap positif. Dibuktikan pada dua domain berbeda.
+  const bentukBenda = [
+    {
+      req: 'laporan bukan dokumen cetak, tanpa tinta',
+      patuh: 'laporan digital; dokumen cetak tidak dipakai; tanpa tinta',
+      konflik: 'laporan dokumen cetak; tanpa tinta',
+    },
+    {
+      req: 'notifikasi bukan pesan suara, tanpa panggilan',
+      patuh: 'notifikasi teks; pesan suara tidak dipakai; tanpa panggilan',
+      konflik: 'notifikasi memakai pesan suara; tanpa panggilan',
+    },
+  ];
+  for (const { req, patuh: teksPatuh, konflik: teksKonflik } of bentukBenda) {
+    const ok = coverOf(req, [{ title: 'Tugas patuh', description: teksPatuh }]);
+    assert.equal(ok.polarityConflict, false, `konflik palsu "X bukan frasa benda": ${req} → ${ok.polarityConflicts}`);
+    assert.equal(ok.covered, true, `tugas patuh tercakup: ${req}`);
+    const salah = coverOf(req, [{ title: 'Tugas memakai Y', description: teksKonflik }]);
+    assert.equal(salah.polarityConflict, true, `memakai Y terlarang harus konflik: ${req}`);
+    assert.equal(salah.covered, false);
+  }
+  const berkoma = coverOf('laporan digital, bukan dokumen cetak, tanpa tinta', [
+    { title: 'Laporan digital', description: 'laporan digital; dokumen cetak tidak dipakai; tanpa tinta' },
+  ]);
+  assert.equal(berkoma.polarityConflict, false, `bentuk berkoma tidak boleh rusak: ${berkoma.polarityConflicts}`);
+  assert.equal(berkoma.covered, true, 'bentuk berkoma tetap tercakup');
 });
 
 test('(p3) status pending/diterima/ditolak tercakup oleh tugas penanda status', () => {
