@@ -176,6 +176,127 @@ async function main() {
     } finally { cleanupIsolatedStore(iso.dir); }
   });
 
+  await test('(3) batas agen proyek dihormati, QA read-only terpisah dari pemilik produksi', async () => {
+    const iso = createIsolatedStore('ao-stages-limit-');
+    try {
+      const brief = `${WEB_BRIEF}\nBatasan: maksimal 3 agen yang bekerja.`;
+      const { engine, project } = await runFallback(iso, brief, 'Pemesanan Batas Agen');
+      assert.equal(project.plan.qaReview.approved, true, `QA lolos; ${JSON.stringify(project.plan.qaReview.shortfalls)}`);
+      assert.equal(engine.teamLimitFor(project).max, 3, 'batas agen terbaca dari requirement aktif');
+      const team = project.plan.team;
+      assert.ok(team.workingAgentIds.length <= 3, `agen aktif ${team.workingAgentIds.length} <= 3`);
+      const prod = project.plan.divisions.filter((d) => d.dept !== 'qa').flatMap((d) => d.tasks);
+      const uniqueOwners = new Set(prod.map((t) => t.ownerId));
+      assert.ok(uniqueOwners.size <= 2, `pemilik produksi unik ${uniqueOwners.size} menyisakan slot QA`);
+      const qa = project.plan.divisions.find((d) => d.dept === 'qa');
+      assert.ok(!uniqueOwners.has(qa.tasks[0].ownerId), 'QA bukan pemilik produksi');
+      assert.ok(!(qa.tasks[0].requirementIds || []).length && (qa.tasks[0].verificationIds || []).length > 0, 'QA memakai verificationIds');
+    } finally { cleanupIsolatedStore(iso.dir); }
+  });
+
+  const NEG_CASES = [
+    {
+      name: '(n1) rencana gema generik ditolak QA dengan alasan kriteria',
+      mutate: (plan) => {
+        for (const d of plan.divisions) for (const t of d.tasks) if (d.dept !== 'qa') {
+          t.description = `Kerjakan ${t.requirementIds.join(', ')} sesuai requirement aktif.`;
+          t.doneCriteria = 'Selesai sesuai requirement aktif.';
+        }
+      },
+      expect: (shortfalls) => shortfalls.some((s) => s.key === 'criteria-echo' && /generik|gema|identik/i.test(s.reason)),
+    },
+    {
+      name: '(n2) requirementIds karangan ditolak QA dengan alasan ID tidak aktif',
+      mutate: (plan) => {
+        const prod = plan.divisions.find((d) => d.dept !== 'qa').tasks[0];
+        prod.requirementIds.push('req-karangan-9999');
+      },
+      expect: (shortfalls) => shortfalls.some((s) => /req-karangan-9999/.test(s.reason) && /tidak aktif|bukan bagian currentSpec/i.test(s.reason)),
+    },
+    {
+      name: '(n3) dependensi siklus ditolak QA dengan alasan siklus',
+      mutate: (plan) => {
+        const prod = plan.divisions.filter((d) => d.dept !== 'qa').flatMap((d) => d.tasks);
+        prod[0].dependsOn = [prod[1].id];
+        prod[1].dependsOn = [prod[0].id];
+      },
+      expect: (shortfalls) => shortfalls.some((s) => s.key === 'dependency-cycle' && /Siklus dependensi/.test(s.reason)),
+    },
+    {
+      name: '(n4) owner salah divisi ditolak QA dengan alasan capability/division',
+      mutate: (plan) => {
+        const div = plan.divisions.find((d) => d.dept === 'engineering');
+        div.tasks[0].ownerId = 'dev';
+        div.tasks[0].dept = 'design';
+        div.dept = 'design';
+      },
+      expect: (shortfalls) => shortfalls.some((s) => /owner-division|owner-capability/.test(s.key)),
+    },
+    {
+      name: '(n5) kriteria selesai generik/gema requirement ditolak QA',
+      mutate: (plan) => {
+        const prod = plan.divisions.filter((d) => d.dept !== 'qa').flatMap((d) => d.tasks);
+        prod[0].doneCriteria = 'Penuhi requirement sumber berikut tanpa mengubah scope: ' + prod[0].description;
+      },
+      expect: (shortfalls) => shortfalls.some((s) => s.key === 'criteria-echo' && /generik|gema/i.test(s.reason)),
+    },
+  ];
+
+  for (const item of NEG_CASES) {
+    await test(item.name, async () => {
+      const iso = createIsolatedStore('ao-stages-neg-');
+      try {
+        const { engine, project } = await runFallback(iso, WEB_BRIEF, 'Uji Negatif Rencana');
+        const crafted = JSON.parse(JSON.stringify(project.plan));
+        item.mutate(crafted);
+        const qa = engine.qaReviewPlan(project, crafted);
+        assert.equal(qa.approved, false, 'rencana cacat ditolak QA');
+        assert.ok(item.expect(qa.shortfalls), `alasan spesifik tidak ditemukan: ${JSON.stringify(qa.shortfalls)}`);
+      } finally { cleanupIsolatedStore(iso.dir); }
+    });
+  }
+
+  await test('(n6) instruksi perbaikan rencana yang bocor jadi tugas produksi ditolak QA', async () => {
+    const iso = createIsolatedStore('ao-stages-leak-');
+    try {
+      const instruction = 'Perbaiki rencana: susun ulang tahap berurutan, jangan jadikan tugas generik.';
+      const { engine, project } = await runFallback(iso, WEB_BRIEF, 'Uji Bocor Instruksi');
+      await engine.confirmProject(project.id, { confirm: false, feedback: instruction });
+      const current = iso.store.get().projects.find((x) => x.id === project.id);
+      const crafted = JSON.parse(JSON.stringify(current.plan));
+      const firstProd = crafted.divisions.find((d) => d.dept !== 'qa').tasks[0];
+      firstProd.description += `\n${instruction}`;
+      const qa = engine.qaReviewPlan(current, crafted);
+      assert.equal(qa.approved, false, 'kebocoran instruksi revisi ditolak');
+      assert.ok(qa.shortfalls.some((s) => s.key === 'revision-leak'),
+        `alasan revision-leak tidak ditemukan: ${JSON.stringify(qa.shortfalls)}`);
+    } finally { cleanupIsolatedStore(iso.dir); }
+  });
+
+  await test('(n7) kontradiksi checklist/sharedSpec dengan requirement aktif ditolak QA', async () => {
+    const iso = createIsolatedStore('ao-stages-contra-');
+    try {
+      const { engine, project } = await runFallback(iso, WEB_BRIEF, 'Uji Kontradiksi');
+      const crafted = JSON.parse(JSON.stringify(project.plan));
+      const derived = engine.buildProjectChecklist(project, crafted);
+      const includedItem = (derived.items || []).find((i) => i.status === 'included');
+      assert.ok(includedItem, 'ada item checklist included untuk dibalik');
+      for (const item of crafted.checklist.items) if (item.key === includedItem.key) item.status = 'excluded';
+      const bad = engine.qaReviewPlan(project, crafted);
+      assert.equal(bad.approved, false, 'kontradiksi ditolak QA');
+      assert.ok(bad.shortfalls.some((s) => s.key === 'checklist-contradiction' && s.reason.includes(includedItem.label)),
+        `alasan kontradiksi tidak spesifik: ${JSON.stringify(bad.shortfalls)}`);
+      if (Array.isArray(crafted.sharedSpec?.sections)) {
+        const section = crafted.sharedSpec.sections.find((s) => s.key === includedItem.key);
+        if (section) section.content = `Tidak ada ${includedItem.key} sama sekali.`;
+        const bad2 = engine.qaReviewPlan(project, crafted);
+        assert.equal(bad2.approved, false, 'kontradiksi sharedSpec ditolak QA');
+        assert.ok(bad2.shortfalls.some((s) => s.key === 'checklist-contradiction'),
+          `alasan kontradiksi sharedSpec tidak ditemukan: ${JSON.stringify(bad2.shortfalls)}`);
+      }
+    } finally { cleanupIsolatedStore(iso.dir); }
+  });
+
   console.log(`\n=== HASIL PERENCANAAN BERTAHAP: ${pass}/${pass + fail} lulus ===`);
   assert.equal(String(fs.existsSync(REAL_STATE) ? fs.readFileSync(REAL_STATE) : ''), String(realStateBaseline || ''), 'state nyata tidak berubah');
   if (fail > 0) process.exit(1);
