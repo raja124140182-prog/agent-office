@@ -8,7 +8,7 @@
  *   (p1) ganti token meja (dengan larangan turunan di tugas),
  *   (p2) sesi token + validasi server + larangan menganggap insert sebagai bukti sesi,
  *   (p3) status pending/diterima/ditolak,
- *   (p4) larangan cara (bukan QRIS dinamis, tanpa gateway),
+ *   (p4) larangan cara (bukan barcode pembayaran dinamis, tanpa gateway),
  *   (p5) larangan kondisional "jangan terima tanpa bukti" vs tugas "terima dengan bukti".
  *  NEGATIF — konflik polaritas hanya bila tugas melakukan kebalikan requirement:
  *   (n1) requirement mewajibkan penolakan tanpa kredensial, tugas menerima,
@@ -49,6 +49,31 @@ test('(p2) sesi token + validasi server + larangan insert sebagai bukti sesi ter
   ]);
   assert.equal(coverage.polarityConflict, false, `konflik palsu: ${coverage.polarityConflicts}`);
   assert.equal(coverage.covered, true, 'requirement sesi validasi tercakup');
+
+  // Pasangan positif/negatif dari domain lain: struktur predikat, bukan frasa tetap.
+  const otherReq = 'tabel persetujuan dan pemeriksaan pengaju di server; jangan sebut lampiran sebagai bukti persetujuan';
+  const patuh = coverOf(otherReq, [
+    { title: 'Pemeriksaan pengaju di server', description: 'Buat tabel persetujuan dengan pemeriksaan pengaju di server; lampiran bukan bukti persetujuan; persetujuan hanya lewat pemeriksaan server.' },
+  ]);
+  assert.equal(patuh.polarityConflict, false, `konflik palsu domain lain: ${patuh.polarityConflicts}`);
+  assert.equal(patuh.covered, true, 'tugas menyatakan X bukan Y → tercakup');
+  const konflik = coverOf(otherReq, [
+    { title: 'Anggap lampiran sebagai bukti persetujuan', description: 'Anggap lampiran sebagai bukti persetujuan; persetujuan langsung dari lampiran.' },
+  ]);
+  assert.equal(konflik.polarityConflict, true, 'tugas memperlakukan X sebagai Y → konflik');
+  assert.equal(konflik.covered, false);
+
+  const reqCukup = 'tabel mutasi dan audit saldo di server; lampiran saja tidak cukup membuktikan saldo';
+  const validasiLain = coverOf(reqCukup, [
+    { title: 'Audit saldo di server', description: 'Buat tabel mutasi dan audit saldo di server; lampiran bukan bukti saldo; saldo hanya sah lewat audit server.' },
+  ]);
+  assert.equal(validasiLain.polarityConflict, false, `konflik palsu "tidak cukup membuktikan": ${validasiLain.polarityConflicts}`);
+  assert.equal(validasiLain.covered, true, 'validasi Y lewat cara lain → tercakup');
+  const pakaiLampiran = coverOf(reqCukup, [
+    { title: 'Pakai lampiran sebagai bukti saldo', description: 'Saldo diterima dari lampiran tanpa audit saldo di server.' },
+  ]);
+  assert.equal(pakaiLampiran.polarityConflict, true, 'memakai X sebagai bukti Y → konflik');
+  assert.equal(pakaiLampiran.covered, false);
 });
 
 test('(p3) status pending/diterima/ditolak tercakup oleh tugas penanda status', () => {
@@ -59,12 +84,37 @@ test('(p3) status pending/diterima/ditolak tercakup oleh tugas penanda status', 
   assert.equal(coverage.covered, true, 'requirement status tercakup');
 });
 
-test('(p4) larangan cara (bukan QRIS dinamis, tanpa gateway) tercakup', () => {
-  const coverage = coverOf('pembayaran barcode statis, bukan QRIS dinamis, tanpa gateway', [
-    { title: 'Pembayaran barcode statis', description: 'Pembayaran memakai barcode statis; QRIS dinamis tidak dipakai; tanpa gateway.', doneCriteria: 'Barcode statis tampil dan bisa dibayar.' },
+test('(p4) larangan cara (bukan barcode pembayaran dinamis, tanpa gateway) tercakup', () => {
+  const coverage = coverOf('pembayaran barcode statis, bukan barcode pembayaran dinamis, tanpa gateway', [
+    { title: 'Pembayaran barcode statis', description: 'Pembayaran memakai barcode statis; barcode pembayaran dinamis tidak dipakai; tanpa gateway.', doneCriteria: 'Barcode statis tampil dan bisa dibayar.' },
   ]);
   assert.equal(coverage.polarityConflict, false, `konflik palsu: ${coverage.polarityConflicts}`);
   assert.equal(coverage.covered, true, 'requirement larangan cara tercakup');
+
+  const req = 'pembayaran barcode statis, bukan barcode pembayaran dinamis, tanpa gateway';
+  const bentukObjekDulu = [
+    'Pembayaran memakai barcode statis; dinamis tidak dipakai; tanpa gateway.',
+    'Pembayaran memakai barcode statis; metode dinamis tidak digunakan; tanpa gateway.',
+    'Pembayaran memakai barcode statis; tanpa barcode dinamis; tanpa gateway.',
+  ];
+  for (const description of bentukObjekDulu) {
+    const patuh = coverOf(req, [{ title: 'Pembayaran barcode statis', description }]);
+    assert.equal(patuh.polarityConflict, false, `konflik palsu bentuk objek-dulu: ${description} → ${patuh.polarityConflicts}`);
+    assert.equal(patuh.covered, true, `bentuk objek-dulu patuh tercakup: ${description}`);
+  }
+  const normalPatuh = coverOf(req, [
+    { title: 'Pembayaran barcode statis', description: 'Pembayaran memakai barcode statis; barcode pembayaran dinamis tidak dipakai; tanpa gateway.' },
+  ]);
+  assert.equal(normalPatuh.polarityConflict, false);
+  assert.equal(normalPatuh.covered, true, 'bentuk normal patuh tercakup');
+  for (const description of [
+    'Pembayaran memakai barcode pembayaran dinamis; tanpa gateway.',
+    'Pembayaran memakai barcode statis; barcode pembayaran dinamis dipakai; tanpa gateway.',
+  ]) {
+    const konflik = coverOf(req, [{ title: 'Pembayaran', description }]);
+    assert.equal(konflik.polarityConflict, true, `cara terlarang dipakai harus konflik: ${description}`);
+    assert.equal(konflik.covered, false);
+  }
 });
 
 test('(p5) "jangan terima tanpa bukti" vs tugas "terima dengan bukti" patuh, bukan konflik', () => {
@@ -85,8 +135,8 @@ test('(n1) requirement mewajibkan penolakan, tugas menerima → konflik polarita
 });
 
 test('(n2) requirement melarang cara X, tugas memakai cara X → konflik polaritas', () => {
-  const coverage = coverOf('jangan pakai QRIS dinamis untuk pembayaran', [
-    { title: 'Pembayaran QRIS dinamis', description: 'Pakai QRIS dinamis untuk pembayaran pesanan.', doneCriteria: 'QRIS dinamis tampil.' },
+  const coverage = coverOf('jangan pakai barcode pembayaran dinamis untuk pembayaran', [
+    { title: 'Pembayaran barcode pembayaran dinamis', description: 'Pakai barcode pembayaran dinamis untuk pembayaran pesanan.', doneCriteria: 'barcode pembayaran dinamis tampil.' },
   ]);
   assert.equal(coverage.polarityConflict, true, 'memakai cara yang dilarang harus konflik');
   assert.equal(coverage.covered, false);
@@ -141,7 +191,7 @@ test('(e1) QA rencana menolak rencana yang tugas produksinya berkonflik polarita
 });
 
 test('(e2) coverage hanya dari tugas produksi; tugas QA memakai verificationIds', () => {
-  const project = projectFor('qa-verification', 'Sistem pemesanan dengan pembayaran barcode statis, bukan QRIS dinamis.');
+  const project = projectFor('qa-verification', 'Sistem pemesanan dengan pembayaran barcode statis, bukan barcode pembayaran dinamis.');
   const spec = engine.buildFinalSpecification(project);
   const reqId = spec.active[0].id;
   const compliantPlan = {
@@ -153,7 +203,7 @@ test('(e2) coverage hanya dari tugas produksi; tugas QA memakai verificationIds'
     divisions: [
       { dept: 'engineering', tasks: [{
         id: 'T1', title: 'Pembayaran barcode statis',
-        description: 'Pembayaran memakai barcode statis; QRIS dinamis tidak dipakai.', doneCriteria: 'Barcode statis bisa dibayar.',
+        description: 'Pembayaran memakai barcode statis; barcode pembayaran dinamis tidak dipakai.', doneCriteria: 'Barcode statis bisa dibayar.',
         requirementIds: [reqId],
       }] },
       { dept: 'qa', tasks: [{
@@ -167,6 +217,22 @@ test('(e2) coverage hanya dari tugas produksi; tugas QA memakai verificationIds'
   const row = audit.results[0];
   assert.deepEqual(row.productionTaskIds, ['T1'], 'hanya tugas produksi yang dihitung');
   assert.equal(row.polarityConflict, false);
+
+  // Tugas QA dengan verificationIds tidak boleh mengubah cakupan produksi.
+  const qaBertentangan = {
+    ...compliantPlan,
+    divisions: compliantPlan.divisions.map((d) => d.dept === 'qa'
+      ? { dept: 'qa', tasks: [{
+        id: 'Q2', title: 'Verifikasi cara terlarang',
+        description: 'Pakai barcode pembayaran dinamis untuk verifikasi.',
+        doneCriteria: 'Cara terlarang dipakai.', verificationIds: [reqId],
+      }] }
+      : d),
+  };
+  const auditQa = engine.auditFinalSpecification(project, qaBertentangan);
+  assert.equal(auditQa.included, auditQa.total, 'tugas QA tidak mengurangi cakupan produksi');
+  assert.deepEqual(auditQa.results[0].productionTaskIds, ['T1'], 'tugas QA tidak masuk cakupan produksi');
+  assert.equal(auditQa.results[0].polarityConflict, false, 'tugas QA tidak memicu konflik polaritas produksi');
 });
 
 console.log(`\n=== HASIL COVERAGE NEGASI: ${pass}/${pass + fail} lulus ===`);
